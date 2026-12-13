@@ -11,6 +11,7 @@ LAN Meter 是一款可自托管的网络测速工具。可部署在家庭或办�
 - 下载与上传速度测试，支持 Mbps 和 MB/s 单位
 - 测速前检测平均延迟、抖动和 HTTP 探测失败率
 - 显示测试者来源 IP，并保留最近测速记录
+- Docker 部署由 Caddy 提供 HTTPS；应用不会直接向局域网开放 HTTP 端口，登录 Cookie 使用 `Secure` 标记
 - 主题切换：支持日间、夜间和自动模式；自动模式按浏览器本地时间在 07:00 至 19:00 使用日间主题，其余时间使用夜间主题
 - 支持停止测速及历史记录
 - 使用 Docker Compose 自托管，无需第三方测速平台
@@ -39,15 +40,16 @@ LAN Meter 是一款可自托管的网络测速工具。可部署在家庭或办�
 仓库提供标准文件名 `docker-compose.yml`，可直接运行下方命令启动。
 
 1. 将此文件夹复制到要运行测速服务的电脑。
-2. 复制 `.env.example` 为 `.env`，并设置一个仅供此服务使用的密码。账号默认是 `admin`，可自行修改；项目不再提供默认密码。
+2. 复制 `.env.example` 为 `.env`，设置测速服务电脑的固定局域网 IP 或内网 DNS 名称，以及一个仅供此服务使用的密码。账号默认是 `admin`，可自行修改；项目不再提供默认密码。
 3. 在此文件夹运行：
 
    ```sh
    docker compose up -d --build
    ```
 
-4. 在服务电脑上查看局域网 IPv4 地址，然后在其他设备访问 `http://服务电脑IP:8787`。
+4. 在其他设备访问 `https://LAN_METER_HOST:8787`，其中 `LAN_METER_HOST` 是 `.env` 中设置的固定 IP 或内网 DNS 名称。端口仍是 8787，只需把地址从 `http://` 改为 `https://`。
 5. 如果设备无法连接，在服务电脑的防火墙中允许 TCP 8787 的局域网连接。
+6. Docker Compose 使用 Caddy 本地 CA 为内网地址签发证书。首次访问前，把根证书导入每台客户端设备的受信任根证书存储；否则浏览器会显示证书警告。
 
 例如 PowerShell：
 
@@ -62,8 +64,28 @@ docker compose up -d --build
 ```dotenv
 SPEEDTEST_USER=admin
 SPEEDTEST_PASSWORD=请设置一个仅供此服务使用的密码
-SPEEDTEST_BIND_IP=0.0.0.0
+LAN_METER_HOST=192.168.1.100
+HTTPS_BIND_IP=0.0.0.0
+HTTPS_PORT=8787
 ```
+
+将 `LAN_METER_HOST` 改为测速服务电脑的固定局域网 IP（例如 `192.168.124.105`），或解析到该 IP 的内网 DNS 名称。不要使用会变动的 DHCP 地址。`HTTPS_PORT` 是客户端访问的主机端口，默认保持 8787。
+
+### 信任内网 HTTPS 证书
+
+Caddy 首次启动后会在 `caddy_data` 卷中创建本地证书颁发机构。将根证书复制出来：
+
+```sh
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./lan-meter-root.crt
+```
+
+把 `lan-meter-root.crt` 传到自己的客户端，并导入该设备的“受信任根证书颁发机构”。Windows 可在管理员 PowerShell 中执行：
+
+```powershell
+certutil -addstore -f Root .\lan-meter-root.crt
+```
+
+手机、macOS 和 Linux 需要在系统证书设置中安装并信任该根证书。只安装公开的 `root.crt`；不要导出或分享 Caddy 的 `caddy_data` 卷中的 CA 私钥。证书建立信任后，访问地址必须与 `LAN_METER_HOST` 一致。
 
 部署后常用命令：
 
@@ -74,7 +96,7 @@ docker compose start
 docker compose down
 ```
 
-历史记录存放在 Docker 命名卷 `lan_meter_data`，重建容器后仍会保留。执行 `docker compose down -v` 会删除历史记录。
+历史记录存放在 Docker 命名卷 `lan_meter_data`，Caddy 的本地 CA 存放在 `caddy_data`，重建容器后都会保留。执行 `docker compose down -v` 会删除历史记录和 CA；重新创建 CA 后，需要在客户端重新安装新根证书。
 
 ## 测速说明
 
@@ -93,6 +115,9 @@ docker compose down
 
 ## 本机 Python 启动
 
-也可以安装 Python 3.10+，双击 `start.bat`。首次启动时会隐藏输入密码；登录账号默认为 `admin`，密码是刚才设置的内容。也可以预先设置 `SPEEDTEST_USER` 和 `SPEEDTEST_PASSWORD` 环境变量。再访问 `http://服务电脑IP:8787`。Docker Compose 和本机 Python 服务不能同时占用同一个主机端口。
+也可以安装 Python 3.10+，双击 `start.bat`。首次启动时会隐藏输入密码；登录账号默认为 `admin`，密码是刚才设置的内容。也可以预先设置 `SPEEDTEST_USER` 和 `SPEEDTEST_PASSWORD` 环境变量。本机 Python 启动方式仍使用 HTTP，适合本机验证；需要 HTTPS 时请使用 Docker Compose 部署。Docker Compose 和本机 Python 服务不能同时占用同一个主机端口。
 
-只在可信任的内网使用，不要把 8787 端口转发到公网。
+Docker 部署不再直接向局域网发布 HTTP 8787 端口；测速应用只接受 Caddy 容器的内部转发。容器内代理到应用的流量留在本机 Docker 网络中。
+部署在反向代理后时，应用从 Caddy 转发头读取客户端 IP，保留界面和测速记录中的来源 IP。
+
+默认 Caddy 内网证书适用于自己管理的局域网客户端。若要从公网访问，请使用自己的域名和受公开信任的 TLS 证书，并限制防火墙访问范围；不要把 8787 端口直接开放到公网。

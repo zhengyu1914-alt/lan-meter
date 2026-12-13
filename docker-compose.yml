@@ -8,11 +8,30 @@ services:
       SPEEDTEST_PORT: "8787"
       SPEEDTEST_USER: ${SPEEDTEST_USER:-admin}
       SPEEDTEST_PASSWORD: "${SPEEDTEST_PASSWORD:?Set SPEEDTEST_PASSWORD in .env before starting}"
+      SPEEDTEST_COOKIE_SECURE: "true"
+      SPEEDTEST_TRUST_PROXY: "true"
       SPEEDTEST_DATA_DIR: /data
-    ports:
-      - "${SPEEDTEST_BIND_IP:-0.0.0.0}:8787:8787"
+    expose:
+      - "8787"
     volumes:
       - lan_meter_data:/data
 
+  caddy:
+    image: caddy:2
+    container_name: lan-meter-caddy
+    restart: unless-stopped
+    environment:
+      LAN_METER_HOST: ${LAN_METER_HOST:?Set LAN_METER_HOST in .env to the server IP or LAN DNS name}
+    ports:
+      - "${HTTPS_BIND_IP:-0.0.0.0}:${HTTPS_PORT:-8787}:8787"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - lan-meter
+
 volumes:
   lan_meter_data:
+  caddy_data:
+  caddy_config:

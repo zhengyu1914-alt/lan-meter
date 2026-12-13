@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import ipaddress
 import math
 import os
 import re
@@ -23,6 +24,8 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent
 USERNAME = os.environ.get("SPEEDTEST_USER", "admin")
 PASSWORD = os.environ.get("SPEEDTEST_PASSWORD", "")
+COOKIE_SECURE = os.environ.get("SPEEDTEST_COOKIE_SECURE", "false").strip().lower() in {"1", "true", "yes", "on"}
+TRUST_PROXY = os.environ.get("SPEEDTEST_TRUST_PROXY", "false").strip().lower() in {"1", "true", "yes", "on"}
 HOST = os.environ.get("SPEEDTEST_HOST", "0.0.0.0")
 PORT = int(os.environ.get("SPEEDTEST_PORT", "8787"))
 SESSIONS: dict[str, float] = {}
@@ -70,7 +73,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: object) -> None:
         # Keep useful access records without exposing passwords or cookies.
-        print(f"[{self.log_date_time_string()}] {self.client_address[0]} {fmt % args}", flush=True)
+        print(f"[{self.log_date_time_string()}] {self._client_ip()} {fmt % args}", flush=True)
+
+    def _client_ip(self) -> str:
+        if TRUST_PROXY:
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+            try:
+                return ipaddress.ip_address(forwarded).compressed
+            except ValueError:
+                pass
+        return self.client_address[0]
 
     def _send_json(self, status: int, payload: dict[str, object]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -127,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/me":
             if not self._require_auth():
                 return
-            ip = self.client_address[0]
+            ip = self._client_ip()
             self._send_json(HTTPStatus.OK, {"ip": ip, "username": USERNAME, "is_loopback": ip in {"127.0.0.1", "::1"}})
             return
 
@@ -222,7 +234,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Set-Cookie", f"lan_speed_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}")
+            cookie = f"lan_speed_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}"
+            if COOKIE_SECURE:
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(payload)
             return
@@ -235,7 +250,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Set-Cookie", "lan_speed_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+            cookie = "lan_speed_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+            if COOKIE_SECURE:
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(payload)
             return
@@ -294,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
                     download_bytes, upload_bytes, download_seconds, upload_seconds,
                     latency_ms, jitter_ms, loss_pct)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
-                    completed_at, self.client_address[0], download_mbps, upload_mbps,
+                    completed_at, self._client_ip(), download_mbps, upload_mbps,
                     download_bytes, upload_bytes, download_seconds, upload_seconds,
                     latency_ms, jitter_ms, loss_pct,
                 ))

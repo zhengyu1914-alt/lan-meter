@@ -3,6 +3,7 @@
 !.env.example
 history.sqlite3
 data/
+lan-meter-root.crt
 *.log
 __pycache__/
 *.py[cod]
