@@ -5,6 +5,7 @@
 ## Docker Compose 部署
 
 需要已安装并运行 Docker Desktop（Windows/macOS）或 Docker Engine 与 Compose 插件（Linux）。
+仓库提供标准文件名 `docker-compose.yml`，可直接运行下方命令启动。
 
 1. 将此文件夹复制到要运行测速服务的电脑。
 2. 复制 `.env.example` 为 `.env`，并设置一个仅供此服务使用的密码。账号默认是 `admin`，可自行修改；项目不再提供默认密码。
