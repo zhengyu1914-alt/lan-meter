@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1012">
+  <title>局域网测速 · LAN Meter</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0a1012;--panel:#111a1c;--panel2:#162124;--line:#263437;--muted:#8b9b9c;--text:#f2f7f4;--mint:#b8f36b;--teal:#69dec2;--danger:#ff8b81}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 78% 12%,#19312a 0,transparent 34%),radial-gradient(ellipse at 8% 76%,#13282a 0,transparent 28%),var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.01em}
+    button,input,select{font:inherit}button{cursor:pointer}.wrap{width:min(1080px,calc(100% - 40px));margin:auto}.top{display:flex;align-items:center;justify-content:space-between;padding:28px 0 24px;border-bottom:1px solid #ffffff10}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:38px;height:38px;border:1px solid #b8f36b55;border-radius:12px;display:grid;place-items:center;color:var(--mint);background:#b8f36b0d}.brand-mark svg{width:21px}.brand-title{font-size:15px;font-weight:750;letter-spacing:.1em}.brand-sub{color:var(--muted);font-size:11px;margin-top:3px;letter-spacing:.13em}.top-right{display:flex;align-items:center;gap:16px}.status{display:flex;align-items:center;gap:8px;color:#a9b8b4;font-size:12px}.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #b8f36b99}.logout{border:0;background:transparent;color:#91a3a2;font-size:12px;padding:8px}.logout:hover{color:white}
+    main{padding:42px 0 28px}.intro{display:flex;align-items:end;justify-content:space-between;margin-bottom:25px;gap:20px}.eyebrow{font-size:11px;color:var(--mint);letter-spacing:.2em;text-transform:uppercase}.intro h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.045em;margin:9px 0 7px;font-weight:650}.intro p{color:#96a7a4;margin:0;font-size:14px}.client{min-width:220px;border:1px solid var(--line);background:#111a1cad;border-radius:13px;padding:12px 15px}.client-label{font-size:10px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}.client-ip{font:600 15px ui-monospace,SFMono-Regular,Consolas,monospace;margin-top:6px;color:#e6f6df}.client-warning{font-size:10px;line-height:1.5;color:#ffd27a;margin-top:8px;max-width:280px}
+    .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.82fr);gap:16px}.card{border:1px solid var(--line);background:linear-gradient(145deg,#142022f2,#101719f2);border-radius:20px;box-shadow:0 24px 70px #0002}.main-card{padding:26px 28px 23px;min-height:410px;position:relative;overflow:hidden}.main-card:after{content:"";position:absolute;width:270px;height:270px;right:-130px;top:-145px;border:1px solid #b8f36b12;border-radius:50%;box-shadow:0 0 0 28px #b8f36b08,0 0 0 58px #b8f36b05;pointer-events:none}.card-head{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1}.section-label{font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}.controls{display:flex;align-items:center;gap:8px}.control-label{font-size:12px;color:var(--muted);margin-right:2px}.segmented{display:flex;padding:3px;background:#0b1112;border:1px solid #2b3a3b;border-radius:9px}.segmented button{border:0;background:transparent;color:#829190;font-size:11px;padding:6px 9px;border-radius:6px}.segmented button.active{background:#253331;color:var(--mint);box-shadow:inset 0 0 0 1px #b8f36b26}.duration{background:#0c1314;color:#d8e3de;border:1px solid #2b3a3b;border-radius:8px;padding:7px 9px;font-size:12px;outline:none}
+    .meter{display:flex;align-items:center;justify-content:center;flex-direction:column;padding:39px 0 23px;min-height:235px;position:relative;z-index:1}.meter-ring{width:175px;height:175px;border-radius:50%;border:1px solid #3b514a;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#172321 0,#111a1b 64%,#0f1718 65%);box-shadow:0 0 0 9px #b8f36b08,0 0 50px #90df6010,inset 0 0 30px #0006}.meter-ring:before,.meter-ring:after{content:"";position:absolute;border-radius:50%;inset:10px;border:1px dashed #ffffff17}.meter-ring:after{inset:-9px;border:1px solid #b8f36b16}.meter-content{text-align:center}.meter-value{font-size:45px;line-height:1;font-weight:650;letter-spacing:-.06em;font-variant-numeric:tabular-nums}.meter-unit{font-size:11px;letter-spacing:.13em;color:var(--mint);margin-top:9px}.meter-caption{font-size:11px;color:#82918e;margin-top:5px}.phase{color:#d5dfda;font-size:12px;margin-top:14px;min-height:18px}.progress{width:min(310px,85%);height:3px;background:#263132;border-radius:3px;margin-top:11px;overflow:hidden;opacity:0;transition:opacity .2s}.progress.show{opacity:1}.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--mint));box-shadow:0 0 12px #b8f36b88;transition:width .15s linear}.run-row{display:flex;justify-content:center;gap:10px;margin-top:3px}.run,.stop{height:47px;min-width:190px;border:0;border-radius:11px;background:var(--mint);color:#12200b;font-weight:750;letter-spacing:.03em;box-shadow:0 8px 24px #b8f36b20;transition:transform .15s,filter .15s}.run:hover,.stop:hover{filter:brightness(1.06);transform:translateY(-1px)}.run:disabled,.stop:disabled{opacity:.55;cursor:wait;transform:none}.stop{min-width:130px;background:#2c3938;color:#e6f1eb;border:1px solid #536361;box-shadow:none}.hint{text-align:center;color:#758482;font-size:11px;margin-top:12px}
+    .side{display:grid;grid-template-rows:auto minmax(180px,1fr) auto;gap:16px}.results{padding:23px 22px}.results h2{font-size:13px;font-weight:650;margin:0 0 19px}.result{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #ffffff0c}.result-label{display:flex;align-items:center;gap:10px;font-size:13px;color:#d5dfda}.result-icon{width:29px;height:29px;display:grid;place-items:center;border:1px solid #31403f;border-radius:9px;color:var(--teal)}.result-icon.up{color:var(--mint)}.result-icon svg{width:15px;height:15px}.result-value{text-align:right}.result-number{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em}.result-unit{font-size:10px;color:#83928f;margin-left:4px}.result-time{font-size:10px;color:#71817e;margin-top:3px}.empty{color:#71817e;font-size:11px;line-height:1.7;margin:8px 0 0}.history{padding:20px 20px;min-height:180px}.history h2{font-size:13px;font-weight:650;margin:0 0 12px}.history-list{max-height:260px;overflow:auto}.history-item{display:grid;grid-template-columns:1.05fr .85fr 1fr 1fr;gap:8px;padding:10px 0;border-top:1px solid #ffffff0c;font-size:10px;color:#a8b6b1;font-variant-numeric:tabular-nums}.history-item.header{color:#6f817d;font-size:9px;border-top:0;padding-top:0}.history-item span:not(:first-child){text-align:right}.history-empty{color:#71817e;font-size:11px;padding:8px 0}.info{padding:19px 21px}.info-top{display:flex;gap:11px;align-items:flex-start}.info-icon{width:28px;height:28px;border:1px solid #29453c;border-radius:9px;color:var(--mint);display:grid;place-items:center;flex:none}.info-icon svg{width:14px}.info-title{font-size:12px;font-weight:650;margin:1px 0 5px}.info-text{font-size:11px;color:#8a9a97;line-height:1.65}.foot{display:flex;justify-content:space-between;color:#5f706e;font-size:10px;margin:20px 2px 0;letter-spacing:.04em}.error{color:var(--danger)!important}
+    .login-screen{position:fixed;inset:0;z-index:10;background:#070c0de8;backdrop-filter:blur(14px);display:grid;place-items:center;padding:20px}.login-box{width:min(410px,100%);padding:30px;border:1px solid #30403f;border-radius:20px;background:linear-gradient(145deg,#172224,#101719);box-shadow:0 30px 100px #0008}.login-brand{display:flex;align-items:center;gap:11px;margin-bottom:26px}.login-box h2{font-size:23px;letter-spacing:-.03em;margin:0 0 8px}.login-box>p{font-size:13px;line-height:1.6;color:#91a19e;margin:0 0 24px}.field{display:block;color:#a6b4b0;font-size:11px;margin:14px 0 7px}.login-box input{display:block;width:100%;height:43px;padding:0 12px;border:1px solid #30403f;border-radius:9px;background:#0b1213;color:white;outline:none}.login-box input:focus{border-color:#85bd53;box-shadow:0 0 0 3px #b8f36b13}.login-submit{width:100%;height:44px;margin-top:21px;border:0;border-radius:9px;background:var(--mint);color:#17220f;font-weight:750}.login-error{min-height:18px;font-size:12px;color:var(--danger);margin-top:10px}
+    html[data-theme="day"]{color-scheme:light;--bg:#f1f5f2;--panel:#fff;--panel2:#edf3ef;--line:#d8e2dc;--muted:#75837d;--text:#17211d;--mint:#63b83f;--teal:#279b8b;--danger:#bd5148}
+    html[data-theme="day"] body{background:radial-gradient(ellipse at 78% 12%,#d9eee1 0,transparent 34%),radial-gradient(ellipse at 8% 76%,#e2eff0 0,transparent 28%),var(--bg);color:var(--text)}
+    html[data-theme="day"] .top{border-color:#17211d12}html[data-theme="day"] .brand-sub{color:#87958f}html[data-theme="day"] .status{color:#53645d}html[data-theme="day"] .logout{color:#64746d}html[data-theme="day"] .logout:hover{color:#17211d}
+    html[data-theme="day"] .intro p{color:#687871}html[data-theme="day"] .client{background:#ffffffc9}html[data-theme="day"] .client-ip{color:#23442c}
+    html[data-theme="day"] .card{background:linear-gradient(145deg,#ffffffed,#f8fbf9ed);box-shadow:0 24px 70px #24402c0c}html[data-theme="day"] .main-card:after{border-color:#57a94214;box-shadow:0 0 0 28px #57a94208,0 0 0 58px #57a94205}
+    html[data-theme="day"] .section-label,html[data-theme="day"] .control-label{color:#687871}html[data-theme="day"] .segmented{background:#edf3ef;border-color:#d8e2dc}html[data-theme="day"] .segmented button{color:#65756e}html[data-theme="day"] .segmented button.active{background:#e0f0df;color:#28703c;box-shadow:inset 0 0 0 1px #63b83f35}html[data-theme="day"] .duration{background:white;color:#25352d;border-color:#d4dfd8}
+    html[data-theme="day"] .meter-ring{background:radial-gradient(circle,#fff 0,#f3f7f4 64%,#edf3ef 65%);border-color:#c8d7ce;box-shadow:0 0 0 9px #63b83f0c,0 0 50px #4c9d6010,inset 0 0 30px #203b2a0a}html[data-theme="day"] .meter-ring:before{border-color:#30463a20}html[data-theme="day"] .meter-ring:after{border-color:#63b83f28}html[data-theme="day"] .meter-caption{color:#71817a}html[data-theme="day"] .phase{color:#485a51}html[data-theme="day"] .progress{background:#dce5df}html[data-theme="day"] .hint{color:#71817a}
+    html[data-theme="day"] .result-label{color:#34443c}html[data-theme="day"] .result-icon{border-color:#d2dfd7}html[data-theme="day"] .result-time{color:#77867f}html[data-theme="day"] .empty,html[data-theme="day"] .history-empty{color:#74837c}html[data-theme="day"] .history-item{border-color:#17211d12;color:#596a62}html[data-theme="day"] .history-item.header{color:#89958f}
+    html[data-theme="day"] .info-title{color:#24352c}html[data-theme="day"] .info-text{color:#64756c}html[data-theme="day"] .foot{color:#84918b}
+    html[data-theme="day"] .login-screen{background:#eaf1eddf}html[data-theme="day"] .login-box{background:linear-gradient(145deg,#fff,#f5f8f6);border-color:#d8e2dc;box-shadow:0 30px 100px #24382c20}html[data-theme="day"] .login-box>p{color:#687871}html[data-theme="day"] .field{color:#53645d}html[data-theme="day"] .login-box input{background:#fff;border-color:#d4dfd8;color:#1c2a23}html[data-theme="day"] .stop{background:#e7eee9;color:#33453b;border-color:#ccd9d0}
+    .quality-card{padding:20px 22px}.quality-card h2{font-size:13px;font-weight:650;margin:0 0 15px}.quality-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.quality-item{min-width:0;padding:11px 10px;border:1px solid #ffffff12;border-radius:11px;background:#0b111220}.quality-name{font-size:10px;color:var(--muted);margin-bottom:7px}.quality-value{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em;white-space:nowrap}.quality-unit{font-size:10px;font-weight:450;color:var(--muted);margin-left:3px}.quality-note{font-size:10px;line-height:1.5;color:#778782;margin:12px 0 0}.history-meta{grid-column:1/-1;text-align:left!important;color:#71817e;font-size:9px;padding:0 0 7px}
+    html[data-theme="day"] .quality-item{background:#f3f7f4;border-color:#17211d10}html[data-theme="day"] .quality-note,html[data-theme="day"] .history-meta{color:#74837c}
+    @media(max-width:760px){.wrap{width:min(100% - 28px,560px)}.top{padding:18px 0}.layout{grid-template-columns:1fr}.side{grid-template-rows:auto auto auto auto}.intro{align-items:flex-start;flex-direction:column}.client{width:100%}.main-card{padding:20px 17px}.card-head{align-items:flex-start;gap:14px;flex-wrap:wrap}.meter{padding-top:29px}.foot{gap:14px;flex-direction:column}.top-right .status{display:none}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M10 16a3 3 0 0 1 4 0M12 20h.01" stroke-linecap="round"/></svg></div>
+        <div><div class="brand-title">LAN METER</div><div class="brand-sub">INTRANET SPEED TEST</div></div>
+      </div>
+      <div class="top-right"><div class="status"><span class="dot"></span><span>测速服务已就绪</span></div><select class="duration" id="themeMode" aria-label="主题模式"><option value="auto">自动</option><option value="light">日间</option><option value="dark">夜间</option></select><button class="logout" id="logout">退出登录 ↗</button></div>
+    </header>
+    <main>
+      <section class="intro">
+        <div><div class="eyebrow">PRIVATE NETWORK · 01</div><h1>测一下，局域网有多快。</h1><p>在当前设备与测速服务器之间测量实际传输速度。</p></div>
+        <div class="client"><div class="client-label">测试者来源 IP</div><div class="client-ip" id="clientIp">读取中…</div><div class="client-warning" id="clientWarning" hidden></div></div>
+      </section>
+      <section class="layout">
+        <div class="card main-card">
+          <div class="card-head">
+            <div class="section-label">实时测速</div>
+            <div class="controls">
+              <span class="control-label">单位</span>
+              <div class="segmented" id="units"><button class="active" data-unit="Mbps">Mbps</button><button data-unit="MB/s">MB/s</button></div>
+              <span class="control-label" style="margin-left:6px">时长</span>
+              <select class="duration" id="duration"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="15">15 秒</option><option value="30">30 秒</option></select>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-ring"><div class="meter-content"><div class="meter-value" id="speed">—</div><div class="meter-unit" id="speedUnit">Mbps</div><div class="meter-caption" id="speedCaption">等待开始</div></div></div>
+            <div class="phase" id="phase">下载和上传各测试所选时长</div>
+            <div class="progress" id="progress"><i id="progressBar"></i></div>
+          </div>
+          <div class="run-row"><button class="run" id="run">开始测速 <span aria-hidden="true">→</span></button><button class="stop" id="stop" hidden>停止测速</button></div>
+          <div class="hint">读数为当前阶段累计速度；结果为整段平均速度。测速期间请暂停其他大流量传输。</div>
+        </div>
+        <aside class="side">
+          <div class="card quality-card">
+            <h2>测速前链路质量</h2>
+            <div class="quality-grid">
+              <div class="quality-item"><div class="quality-name">平均延迟</div><div class="quality-value"><span id="latencyValue">—</span><span class="quality-unit">ms</span></div></div>
+              <div class="quality-item"><div class="quality-name">平均抖动</div><div class="quality-value"><span id="jitterValue">—</span><span class="quality-unit">ms</span></div></div>
+              <div class="quality-item"><div class="quality-name">丢包率*</div><div class="quality-value"><span id="lossValue">—</span><span class="quality-unit">%</span></div></div>
+            </div>
+            <p class="quality-note" id="qualityNote">测速开始前会发送 20 次 HTTP 探测；失败率用于估算探测丢失，不等同于 ICMP 丢包率。</p>
+          </div>
+          <div class="card results">
+            <h2>本次结果</h2>
+            <div class="result"><div class="result-label"><span class="result-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5m-6 6 6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>下载速度</div><div class="result-value"><span class="result-number" id="downValue">—</span><span class="result-unit" id="downUnit">Mbps</span><div class="result-time" id="downTime">尚未测试</div></div></div>
+            <div class="result"><div class="result-label"><span class="result-icon up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14m6-6-6 6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>上传速度</div><div class="result-value"><span class="result-number" id="upValue">—</span><span class="result-unit" id="upUnit">Mbps</span><div class="result-time" id="upTime">尚未测试</div></div></div>
+            <p class="empty" id="resultNote">每次测速会分别测量下载与上传。</p>
+          </div>
+          <div class="card history"><h2>最近测速记录</h2><div class="history-list" id="historyList"><div class="history-empty">暂无记录</div></div></div>
+          <div class="card info"><div class="info-top"><div class="info-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01" stroke-linecap="round"/></svg></div><div><div class="info-title">关于本次测试</div><div class="info-text">速度反映此设备到测速服务器的传输能力。无线信号、网线速率及服务器负载都会影响结果。</div></div></div></div>
+        </aside>
+      </section>
+      <footer class="foot"><span>LAN METER · 内网传输测量</span><span>数据仅在本地测速服务器与浏览器之间传输</span></footer>
+    </main>
+  </div>
+  <div class="login-screen" id="loginScreen">
+    <form class="login-box" id="loginForm" autocomplete="off">
+      <div class="login-brand"><div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M10 16a3 3 0 0 1 4 0M12 20h.01" stroke-linecap="round"/></svg></div><div><div class="brand-title">LAN METER</div><div class="brand-sub">PRIVATE ACCESS</div></div></div>
+      <h2>登录测速面板</h2><p>请输入账号密码，开始测量内网传输速度。</p>
+      <label class="field" for="username">账号</label><input id="username" name="login-user" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="请输入账号" required>
+      <label class="field" for="password">密码</label><input id="password" name="login-pass" type="password" autocomplete="off" placeholder="请输入密码" required>
+      <button class="login-submit" type="submit">登录</button><div class="login-error" id="loginError"></div>
+    </form>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let unit = 'Mbps';
+    let downMbps = null;
+    let upMbps = null;
+    let testing = false;
+    let stopRequested = false;
+    const activeControllers = new Set();
+    let lastUiUpdate = 0;
+    let requestSequence = 0;
+    let latencyMs = null;
+    let jitterMs = null;
+    let lossPct = null;
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options });
+      const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      if (!response.ok) throw new Error(data?.error || `请求失败 (${response.status})`);
+      return data;
+    }
+
+    function connectionHint() {
+      if (window.location.protocol === 'file:') {
+        return '请先运行 start.ps1，再通过 http://测速电脑IP:8787 打开工具；不能直接打开 index.html。';
+      }
+      return '连接不到测速服务。请确认启动窗口仍在运行，并通过 http://测速电脑IP:8787 访问。';
+    }
+
+    function applyTheme(mode, persist = false) {
+      const hour = new Date().getHours();
+      const effective = mode === 'auto' ? (hour >= 7 && hour < 19 ? 'day' : 'dark') : (mode === 'light' ? 'day' : 'dark');
+      document.documentElement.dataset.theme = effective;
+      $('themeMode').value = mode;
+      if (persist) {
+        try { localStorage.setItem('lan-meter-theme', mode); } catch (_) {}
+      }
+    }
+
+    let savedTheme = 'auto';
+    try { savedTheme = localStorage.getItem('lan-meter-theme') || 'auto'; } catch (_) {}
+    applyTheme(['auto', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'auto');
+    $('themeMode').addEventListener('change', () => applyTheme($('themeMode').value, true));
+    setInterval(() => {
+      if ($('themeMode').value === 'auto') applyTheme('auto');
+    }, 60 * 1000);
+
+    function formatSpeed(mbps) {
+      if (mbps === null || !Number.isFinite(mbps)) return '—';
+      const value = unit === 'Mbps' ? mbps : mbps / 8;
+      return value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2);
+    }
+
+    function refreshValues() {
+      $('speedUnit').textContent = unit;
+      $('downUnit').textContent = unit;
+      $('upUnit').textContent = unit;
+      if (!testing && $('speedCaption').dataset.kind === 'down') $('speed').textContent = formatSpeed(downMbps);
+      $('downValue').textContent = formatSpeed(downMbps);
+      $('upValue').textContent = formatSpeed(upMbps);
+    }
+
+    function setProgress(percent, label) {
+      $('progress').classList.add('show');
+      $('progressBar').style.width = `${Math.max(0, Math.min(100, percent))}%`;
+      $('phase').textContent = label;
+    }
+
+    function renderQuality() {
+      $('latencyValue').textContent = latencyMs === null ? '—' : latencyMs.toFixed(1);
+      $('jitterValue').textContent = jitterMs === null ? '—' : jitterMs.toFixed(1);
+      $('lossValue').textContent = lossPct === null ? '—' : lossPct.toFixed(1);
+    }
+
+    async function measureQuality(onProgress) {
+      const probeCount = 20;
+      const samples = [];
+      const jitterSamples = [];
+      let previous = null;
+      let failed = 0;
+      for (let index = 0; index < probeCount; index++) {
+        if (stopRequested) break;
+        const controller = new AbortController();
+        activeControllers.add(controller);
+        const started = performance.now();
+        const timeout = setTimeout(() => controller.abort(), 800);
+        try {
+          const probeId = makeRequestId();
+          const response = await fetch(`/api/ping?id=${probeId}`, { cache: 'no-store', signal: controller.signal });
+          if (!response.ok) throw new Error(`探测失败 (${response.status})`);
+          const rtt = performance.now() - started;
+          samples.push(rtt);
+          if (previous !== null) jitterSamples.push(Math.abs(rtt - previous));
+          previous = rtt;
+        } catch (error) {
+          if (!stopRequested) failed++;
+        } finally {
+          clearTimeout(timeout);
+          activeControllers.delete(controller);
+        }
+        const average = samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null;
+        const jitter = jitterSamples.length ? jitterSamples.reduce((sum, value) => sum + value, 0) / jitterSamples.length : null;
+        const loss = failed / (index + 1) * 100;
+        latencyMs = average;
+        jitterMs = jitter;
+        lossPct = loss;
+        renderQuality();
+        onProgress(index + 1, probeCount, average, jitter, loss);
+        if (index + 1 < probeCount && !stopRequested) await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (stopRequested) return { stopped: true };
+      if (!samples.length) throw new Error('服务端探测全部失败，无法开始测速');
+      const average = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+      const jitter = jitterSamples.length ? jitterSamples.reduce((sum, value) => sum + value, 0) / jitterSamples.length : 0;
+      const loss = failed / probeCount * 100;
+      return { latency_ms: average, jitter_ms: jitter, loss_pct: loss, successes: samples.length };
+    }
+
+    async function measureDownload(durationMs, onProgress) {
+      let bytes = 0;
+      const start = performance.now();
+      const deadline = start + durationMs;
+      const report = () => {
+        const now = performance.now();
+        if (now - lastUiUpdate >= 100) {
+          lastUiUpdate = now;
+          onProgress(bytes, now - start);
+        }
+      };
+      const worker = async () => {
+        while (performance.now() < deadline && !stopRequested) {
+          const controller = new AbortController();
+          activeControllers.add(controller);
+          const timeout = setTimeout(() => controller.abort(), Math.max(1, deadline - performance.now()));
+          try {
+            const cacheKey = `${Date.now()}-${++requestSequence}-${Math.random().toString(36).slice(2)}`;
+            const response = await fetch(`/api/download?bytes=67108864&v=${cacheKey}`, { cache: 'no-store', signal: controller.signal });
+            if (!response.ok || !response.body) throw new Error('下载请求失败');
+            const reader = response.body.getReader();
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              bytes += value.byteLength;
+              report();
+            }
+          } catch (error) {
+            if (!controller.signal.aborted) throw error;
+          } finally {
+            clearTimeout(timeout);
+            activeControllers.delete(controller);
+          }
+        }
+      };
+      const timer = setTimeout(() => activeControllers.forEach((controller) => controller.abort()), durationMs);
+      try {
+        await Promise.all(Array.from({ length: 4 }, worker));
+      } catch (error) {
+        activeControllers.forEach((controller) => controller.abort());
+        polling = false;
+        await poller;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+      report();
+      return { bytes, seconds: Math.max(.001, (performance.now() - start) / 1000), stopped: stopRequested };
+    }
+
+    function makeRequestId() {
+      return `${Date.now()}-${++requestSequence}-${Math.random().toString(36).slice(2)}`;
+    }
+
+    function uploadChunk(payload, controller, testId) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const abort = () => xhr.abort();
+        const cleanup = () => controller.signal.removeEventListener('abort', abort);
+        controller.signal.addEventListener('abort', abort, { once: true });
+        xhr.open('POST', '/api/upload', true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('X-Speedtest-Id', testId);
+        xhr.onload = () => {
+          cleanup();
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error(`上传请求失败 (${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => { cleanup(); reject(new Error('上传连接失败')); };
+        xhr.onabort = () => { cleanup(); resolve(); };
+        xhr.send(payload);
+      });
+    }
+
+    async function measureUpload(durationMs, onProgress) {
+      const payload = new Uint8Array(8 * 1024 * 1024);
+      if (window.crypto?.getRandomValues) {
+        for (let offset = 0; offset < payload.length; offset += 65536) {
+          window.crypto.getRandomValues(payload.subarray(offset, Math.min(offset + 65536, payload.length)));
+        }
+      } else {
+        let seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+        for (let i = 0; i < payload.length; i++) {
+          seed = (1664525 * seed + 1013904223) >>> 0;
+          payload[i] = seed >>> 24;
+        }
+      }
+      const testId = makeRequestId();
+      await api('/api/upload/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: testId }) });
+      const start = performance.now();
+      const deadline = start + durationMs;
+      let latestStats = { received_bytes: 0, elapsed_seconds: .001, active: 0 };
+      let polling = true;
+      let pollError = null;
+      const poller = (async () => {
+        while (polling) {
+          try {
+            latestStats = await api(`/api/upload/stats?id=${encodeURIComponent(testId)}`);
+            onProgress(latestStats.received_bytes, latestStats.elapsed_seconds * 1000);
+          } catch (error) {
+            pollError = error;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      })();
+      const report = () => {
+        const now = performance.now();
+        if (now - lastUiUpdate >= 100) {
+          lastUiUpdate = now;
+          onProgress(latestStats.received_bytes, now - start);
+        }
+      };
+      const worker = async () => {
+        while (performance.now() < deadline && !stopRequested) {
+          const controller = new AbortController();
+          activeControllers.add(controller);
+          const timeout = setTimeout(() => controller.abort(), Math.max(1, deadline - performance.now()));
+          try {
+            await uploadChunk(payload, controller, testId);
+          } catch (error) {
+            if (!controller.signal.aborted) throw error;
+          } finally {
+            clearTimeout(timeout);
+            activeControllers.delete(controller);
+          }
+        }
+      };
+      const timer = setTimeout(() => activeControllers.forEach((controller) => controller.abort()), durationMs);
+      try {
+        await Promise.all(Array.from({ length: 4 }, worker));
+      } catch (error) {
+        activeControllers.forEach((controller) => controller.abort());
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+      polling = false;
+      await poller;
+      for (let attempt = 0; latestStats.active > 0 && attempt < 20; attempt++) {
+        latestStats = await api(`/api/upload/stats?id=${encodeURIComponent(testId)}`);
+        if (latestStats.active > 0) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (pollError) throw pollError;
+      report();
+      return { bytes: latestStats.received_bytes, seconds: Math.max(.001, latestStats.elapsed_seconds), stopped: stopRequested };
+    }
+
+    function toMbps(result) { return result.bytes * 8 / result.seconds / 1e6; }
+    function updateDurationLabel(kind, result) {
+      const speed = toMbps(result);
+      if (kind === 'down') {
+        downMbps = speed;
+        $('downTime').textContent = `${result.seconds.toFixed(1)} 秒 · ${result.bytes.toLocaleString()} 字节`;
+      } else {
+        upMbps = speed;
+        $('upTime').textContent = `${result.seconds.toFixed(1)} 秒 · ${result.bytes.toLocaleString()} 字节`;
+      }
+      refreshValues();
+      return speed;
+    }
+
+    async function runTest() {
+      if (testing) return;
+      testing = true;
+      stopRequested = false;
+      downMbps = upMbps = null;
+      latencyMs = jitterMs = lossPct = null;
+      renderQuality();
+      refreshValues();
+      $('speed').textContent = '—';
+      $('speedCaption').textContent = '网络质量探测';
+      $('speedCaption').dataset.kind = '';
+      $('run').hidden = true;
+      $('stop').hidden = false;
+      $('resultNote').textContent = '正在测量前置网络质量…';
+      $('qualityNote').textContent = '正在发送 20 次 HTTP 往返探测…';
+      const durationMs = Number($('duration').value) * 1000;
+      try {
+        const quality = await measureQuality((count, total, average, jitter, loss) => {
+          $('speed').textContent = '—';
+          $('speedCaption').textContent = '网络质量探测';
+          const detail = average === null ? '等待响应' : `RTT ${average.toFixed(1)} ms · 抖动 ${jitter === null ? '—' : `${jitter.toFixed(1)} ms`} · 丢失 ${loss.toFixed(1)}%`;
+          setProgress(count / total * 100, `链路质量探测 ${count}/${total} · ${detail}`);
+        });
+        if (quality.stopped || stopRequested) return showStopped();
+        latencyMs = quality.latency_ms;
+        jitterMs = quality.jitter_ms;
+        lossPct = quality.loss_pct;
+        renderQuality();
+        $('qualityNote').textContent = `探测完成：${quality.successes}/20 次收到响应。丢失率是 HTTP 探测失败率，不等同于 ICMP 丢包率。`;
+        $('resultNote').textContent = '网络质量已测，正在测速…';
+        $('progressBar').style.width = '0%';
+        lastUiUpdate = 0;
+        $('speed').textContent = '…';
+        $('speedCaption').textContent = '准备下载';
+        $('speedCaption').textContent = '实时下载';
+        const down = await measureDownload(durationMs, (bytes, elapsedMs) => {
+          const elapsed = Math.min(durationMs, elapsedMs);
+          $('speed').textContent = formatSpeed(bytes * 8 / Math.max(.001, elapsed / 1000) / 1e6);
+          setProgress(elapsed / durationMs * 100, `正在测量下载 · ${Math.ceil(Math.max(0, durationMs - elapsed) / 1000)} 秒`);
+        });
+        if (stopRequested) return showStopped();
+        updateDurationLabel('down', down);
+        $('speed').textContent = formatSpeed(downMbps);
+        $('phase').textContent = '下载完成，准备上传…';
+        lastUiUpdate = 0;
+        $('speedCaption').textContent = '实时上传';
+        const up = await measureUpload(durationMs, (bytes, elapsedMs) => {
+          const elapsed = Math.min(durationMs, elapsedMs);
+          $('speed').textContent = formatSpeed(bytes * 8 / Math.max(.001, elapsed / 1000) / 1e6);
+          setProgress(elapsed / durationMs * 100, `正在测量上传 · ${Math.ceil(Math.max(0, durationMs - elapsed) / 1000)} 秒`);
+        });
+        if (stopRequested) return showStopped();
+        updateDurationLabel('up', up);
+        $('speed').textContent = '—';
+        $('speedCaption').textContent = '测速完成';
+        $('speedCaption').dataset.kind = '';
+        $('phase').textContent = '测速完成';
+        $('progressBar').style.width = '100%';
+        try {
+          const saved = await api('/api/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            download_mbps: downMbps, upload_mbps: upMbps,
+            download_bytes: down.bytes, upload_bytes: up.bytes,
+            download_seconds: down.seconds, upload_seconds: up.seconds,
+            latency_ms: latencyMs, jitter_ms: jitterMs, loss_pct: lossPct
+          }) });
+          $('resultNote').textContent = `完成于 ${saved.completed_at} · 已保存到历史记录`;
+          await refreshHistory();
+        } catch (_) {
+          $('resultNote').textContent = '测速完成，但历史记录保存失败。';
+        }
+      } catch (error) {
+        if (stopRequested) return showStopped();
+        $('speed').textContent = '—';
+        $('speedCaption').textContent = '测速失败';
+        $('speedCaption').dataset.kind = '';
+        $('phase').textContent = error.message || '连接测速服务器失败';
+        $('phase').classList.add('error');
+        $('resultNote').textContent = '请检查设备与测速服务器是否在同一局域网。';
+      } finally {
+        testing = false;
+        activeControllers.clear();
+        $('run').hidden = false;
+        $('stop').hidden = true;
+        $('run').innerHTML = '再测一次 <span aria-hidden="true">→</span>';
+        setTimeout(() => $('progress').classList.remove('show'), 1200);
+      }
+    }
+
+    function showStopped() {
+      $('speed').textContent = '—';
+      $('speedCaption').textContent = '已停止';
+      $('speedCaption').dataset.kind = '';
+      $('phase').textContent = '测速已停止';
+      $('resultNote').textContent = '本次未完成，未保存到历史记录。';
+      $('qualityNote').textContent = '测试已停止。';
+    }
+
+    function stopTest() {
+      if (!testing) return;
+      stopRequested = true;
+      $('stop').disabled = true;
+      $('phase').textContent = '正在停止…';
+      activeControllers.forEach((controller) => controller.abort());
+    }
+
+    function renderHistory(items) {
+      const list = $('historyList');
+      list.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'history-empty';
+        empty.textContent = '暂无记录';
+        list.append(empty);
+        return;
+      }
+      const header = document.createElement('div');
+      header.className = 'history-item header';
+      ['时间', '来源 IP', '下载', '上传'].forEach((label) => {
+        const cell = document.createElement('span');
+        cell.textContent = label;
+        header.append(cell);
+      });
+      list.append(header);
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'history-item';
+        const values = [item.completed_at.slice(5, 16), item.source_ip, `${formatSpeed(item.download_mbps)} ${unit}`, `${formatSpeed(item.upload_mbps)} ${unit}`];
+        values.forEach((value) => {
+          const cell = document.createElement('span');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        row.title = `下载 ${item.download_bytes.toLocaleString()} 字节，上传 ${item.upload_bytes.toLocaleString()} 字节`;
+        list.append(row);
+        const quality = document.createElement('div');
+        quality.className = 'history-meta';
+        quality.textContent = item.latency_ms === null || item.latency_ms === undefined
+          ? '链路质量：旧记录无探测数据'
+          : `延迟 ${item.latency_ms.toFixed(1)} ms · 抖动 ${(item.jitter_ms ?? 0).toFixed(1)} ms · 探测丢失 ${(item.loss_pct ?? 0).toFixed(1)}%`;
+        list.append(quality);
+      }
+    }
+
+    async function refreshHistory() {
+      const data = await api('/api/history');
+      renderHistory(data.items);
+    }
+
+    $('units').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-unit]');
+      if (!button) return;
+      unit = button.dataset.unit;
+      $('units').querySelectorAll('button').forEach((item) => item.classList.toggle('active', item === button));
+      refreshValues();
+    });
+    $('run').addEventListener('click', () => {
+      $('phase').classList.remove('error');
+      $('stop').disabled = false;
+      lastUiUpdate = 0;
+      runTest();
+    });
+    $('stop').addEventListener('click', stopTest);
+    $('loginForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      $('loginError').textContent = '';
+      const button = $('loginForm').querySelector('button');
+      button.disabled = true;
+      try {
+        await api('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('username').value, password: $('password').value }) });
+        await loadSession();
+      } catch (error) {
+        $('loginError').textContent = error.message === 'Failed to fetch' ? connectionHint() : (error.message || '登录失败');
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $('logout').addEventListener('click', async () => {
+      await api('/api/logout', { method: 'POST' }).catch(() => {});
+      $('loginScreen').style.display = 'grid';
+    });
+
+    async function loadSession() {
+      try {
+        const data = await api('/api/me');
+        $('clientIp').textContent = data.ip;
+        if (data.is_loopback) {
+          $('clientWarning').hidden = false;
+          $('clientWarning').textContent = '当前是测速电脑本机回环测试，速度会明显高于真实局域网。请用其他设备访问服务器的局域网 IP 测试。';
+        }
+        $('loginScreen').style.display = 'none';
+        await refreshHistory();
+      } catch (_) {
+        $('loginScreen').style.display = 'grid';
+        if (window.location.protocol === 'file:') $('loginError').textContent = connectionHint();
+      }
+    }
+    loadSession();
+  </script>
+</body>
+</html>

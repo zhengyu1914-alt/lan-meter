@@ -1,0 +1,18 @@
+services:
+  lan-meter:
+    build: .
+    container_name: lan-meter
+    restart: unless-stopped
+    environment:
+      SPEEDTEST_HOST: "0.0.0.0"
+      SPEEDTEST_PORT: "8787"
+      SPEEDTEST_USER: ${SPEEDTEST_USER:-admin}
+      SPEEDTEST_PASSWORD: "${SPEEDTEST_PASSWORD:?Set SPEEDTEST_PASSWORD in .env before starting}"
+      SPEEDTEST_DATA_DIR: /data
+    ports:
+      - "${SPEEDTEST_BIND_IP:-0.0.0.0}:8787:8787"
+    volumes:
+      - lan_meter_data:/data
+
+volumes:
+  lan_meter_data:

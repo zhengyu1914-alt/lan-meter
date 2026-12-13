@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Small, dependency-free LAN speed test server."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import socket
+import threading
+import time
+import sys
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+
+ROOT = Path(__file__).resolve().parent
+USERNAME = os.environ.get("SPEEDTEST_USER", "admin")
+PASSWORD = os.environ.get("SPEEDTEST_PASSWORD", "")
+HOST = os.environ.get("SPEEDTEST_HOST", "0.0.0.0")
+PORT = int(os.environ.get("SPEEDTEST_PORT", "8787"))
+SESSIONS: dict[str, float] = {}
+SESSION_TTL = 12 * 60 * 60
+DOWNLOAD_CHUNK = secrets.token_bytes(1024 * 1024)
+MAX_UPLOAD = 512 * 1024 * 1024
+DATA_DIR = Path(os.environ.get("SPEEDTEST_DATA_DIR", str(ROOT)))
+HISTORY_DB = DATA_DIR / "history.sqlite3"
+UPLOAD_TESTS: dict[str, dict[str, float | int | None]] = {}
+UPLOAD_TESTS_LOCK = threading.Lock()
+
+
+def init_history() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(HISTORY_DB) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS tests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            completed_at TEXT NOT NULL,
+            source_ip TEXT NOT NULL,
+            download_mbps REAL NOT NULL,
+            upload_mbps REAL NOT NULL,
+            download_bytes INTEGER NOT NULL,
+            upload_bytes INTEGER NOT NULL,
+            download_seconds REAL NOT NULL,
+            upload_seconds REAL NOT NULL,
+            latency_ms REAL,
+            jitter_ms REAL,
+            loss_pct REAL
+        )""")
+        existing = {row[1] for row in db.execute("PRAGMA table_info(tests)")}
+        for column in ("latency_ms", "jitter_ms", "loss_pct"):
+            if column not in existing:
+                db.execute(f"ALTER TABLE tests ADD COLUMN {column} REAL")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LanSpeed/1.0"
+    protocol_version = "HTTP/1.1"
+
+    def handle(self) -> None:
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        # Keep useful access records without exposing passwords or cookies.
+        print(f"[{self.log_date_time_string()}] {self.client_address[0]} {fmt % args}", flush=True)
+
+    def _send_json(self, status: int, payload: dict[str, object]) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _session_token(self) -> str | None:
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+            morsel = cookie.get("lan_speed_session")
+            return morsel.value if morsel else None
+        except Exception:
+            return None
+
+    def _authenticated(self) -> bool:
+        token = self._session_token()
+        expires = SESSIONS.get(token or "")
+        if expires is None:
+            return False
+        if expires < time.time():
+            SESSIONS.pop(token or "", None)
+            return False
+        SESSIONS[token or ""] = time.time() + SESSION_TTL
+        return True
+
+    def _require_auth(self) -> bool:
+        if self._authenticated():
+            return True
+        self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "请先登录"})
+        return False
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            body = (ROOT / "index.html").read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if parsed.path == "/api/me":
+            if not self._require_auth():
+                return
+            ip = self.client_address[0]
+            self._send_json(HTTPStatus.OK, {"ip": ip, "username": USERNAME, "is_loopback": ip in {"127.0.0.1", "::1"}})
+            return
+
+        if parsed.path == "/api/ping":
+            if not self._require_auth():
+                return
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.end_headers()
+            return
+
+        if parsed.path == "/api/history":
+            if not self._require_auth():
+                return
+            with sqlite3.connect(HISTORY_DB) as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute("""SELECT completed_at, source_ip, download_mbps, upload_mbps,
+                    download_bytes, upload_bytes, download_seconds, upload_seconds,
+                    latency_ms, jitter_ms, loss_pct
+                    FROM tests ORDER BY id DESC LIMIT 30""").fetchall()
+            self._send_json(HTTPStatus.OK, {"items": [dict(row) for row in rows]})
+            return
+
+        if parsed.path == "/api/upload/stats":
+            if not self._require_auth():
+                return
+            test_id = parse_qs(parsed.query).get("id", [""])[0]
+            with UPLOAD_TESTS_LOCK:
+                stats = UPLOAD_TESTS.get(test_id)
+                if stats is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "找不到本次上传测试"})
+                    return
+                now = time.perf_counter()
+                first = stats["first"]
+                last = stats["last"]
+                elapsed = max(0.001, ((last or now) - (first or now)))
+                payload = {
+                    "received_bytes": int(stats["bytes"] or 0),
+                    "active": int(stats["active"] or 0),
+                    "elapsed_seconds": elapsed,
+                }
+            self._send_json(HTTPStatus.OK, payload)
+            return
+
+        if parsed.path == "/api/download":
+            if not self._require_auth():
+                return
+            try:
+                size = int(parse_qs(parsed.query).get("bytes", ["16777216"])[0])
+            except (ValueError, IndexError):
+                size = 16777216
+            size = max(1, min(size, 64 * 1024 * 1024))
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                remaining = size
+                while remaining:
+                    part = DOWNLOAD_CHUNK[: min(remaining, len(DOWNLOAD_CHUNK))]
+                    self.wfile.write(part)
+                    remaining -= len(part)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "未找到"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/login":
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if length > 4096:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请求无效"})
+                return
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请求无效"})
+                return
+            if body.get("username") != USERNAME or body.get("password") != PASSWORD:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "账号或密码不正确"})
+                return
+            token = secrets.token_urlsafe(32)
+            SESSIONS[token] = time.time() + SESSION_TTL
+            payload = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Set-Cookie", f"lan_speed_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}")
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if parsed.path == "/api/logout":
+            token = self._session_token()
+            if token:
+                SESSIONS.pop(token, None)
+            payload = b'{"ok":true}'
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Set-Cookie", "lan_speed_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if parsed.path == "/api/upload/start":
+            if not self._require_auth():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                test_id = str(body.get("id", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", test_id):
+                    raise ValueError("invalid upload test id")
+            except (ValueError, json.JSONDecodeError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "上传测试编号无效"})
+                return
+            now = time.perf_counter()
+            with UPLOAD_TESTS_LOCK:
+                expired = [key for key, value in UPLOAD_TESTS.items() if now - float(value["created"]) > 300]
+                for key in expired:
+                    UPLOAD_TESTS.pop(key, None)
+                UPLOAD_TESTS[test_id] = {"created": now, "bytes": 0, "active": 0, "first": None, "last": None}
+            self._send_json(HTTPStatus.CREATED, {"ok": True})
+            return
+
+        if parsed.path == "/api/history":
+            if not self._require_auth():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length <= 0 or length > 4096:
+                    raise ValueError("invalid body size")
+                body = json.loads(self.rfile.read(length))
+                download_bytes = int(body["download_bytes"])
+                upload_bytes = int(body["upload_bytes"])
+                download_seconds = float(body["download_seconds"])
+                upload_seconds = float(body["upload_seconds"])
+                download_mbps = float(body["download_mbps"])
+                upload_mbps = float(body["upload_mbps"])
+                latency_ms = None if body.get("latency_ms") is None else float(body["latency_ms"])
+                jitter_ms = None if body.get("jitter_ms") is None else float(body["jitter_ms"])
+                loss_pct = float(body["loss_pct"])
+                numeric_values = [download_seconds, upload_seconds, download_mbps, upload_mbps, loss_pct]
+                numeric_values.extend(value for value in (latency_ms, jitter_ms) if value is not None)
+                if (min(download_bytes, upload_bytes) < 0 or min(download_seconds, upload_seconds) <= 0
+                        or any(not math.isfinite(value) for value in numeric_values)
+                        or any(value is not None and value < 0 for value in (latency_ms, jitter_ms))
+                        or not 0 <= loss_pct <= 100):
+                    raise ValueError("invalid measurement")
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "记录数据无效"})
+                return
+            completed_at = time.strftime("%Y-%m-%d %H:%M:%S")
+            with sqlite3.connect(HISTORY_DB) as db:
+                db.execute("""INSERT INTO tests (completed_at, source_ip, download_mbps, upload_mbps,
+                    download_bytes, upload_bytes, download_seconds, upload_seconds,
+                    latency_ms, jitter_ms, loss_pct)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
+                    completed_at, self.client_address[0], download_mbps, upload_mbps,
+                    download_bytes, upload_bytes, download_seconds, upload_seconds,
+                    latency_ms, jitter_ms, loss_pct,
+                ))
+                db.execute("DELETE FROM tests WHERE id NOT IN (SELECT id FROM tests ORDER BY id DESC LIMIT 500)")
+            self._send_json(HTTPStatus.CREATED, {"ok": True, "completed_at": completed_at})
+            return
+
+        if parsed.path == "/api/upload":
+            if not self._require_auth():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self._send_json(HTTPStatus.LENGTH_REQUIRED, {"error": "需要 Content-Length"})
+                return
+            if length <= 0 or length > MAX_UPLOAD:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "上传数据大小无效"})
+                return
+            test_id = self.headers.get("X-Speedtest-Id", "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", test_id):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "上传测试编号无效"})
+                return
+            with UPLOAD_TESTS_LOCK:
+                stats = UPLOAD_TESTS.get(test_id)
+                if stats is None:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "上传测试尚未初始化"})
+                    return
+                stats["active"] = int(stats["active"] or 0) + 1
+            remaining = length
+            started = time.perf_counter()
+            try:
+                while remaining:
+                    chunk = self.rfile.read(min(remaining, 256 * 1024))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    received_at = time.perf_counter()
+                    with UPLOAD_TESTS_LOCK:
+                        stats = UPLOAD_TESTS.get(test_id)
+                        if stats is not None:
+                            stats["bytes"] = int(stats["bytes"] or 0) + len(chunk)
+                            stats["first"] = stats["first"] or received_at
+                            stats["last"] = received_at
+            except (ConnectionResetError, OSError):
+                with UPLOAD_TESTS_LOCK:
+                    stats = UPLOAD_TESTS.get(test_id)
+                    if stats is not None:
+                        stats["active"] = max(0, int(stats["active"] or 1) - 1)
+                self.log_message("upload interrupted after %d/%d bytes", length - remaining, length)
+                return
+            with UPLOAD_TESTS_LOCK:
+                stats = UPLOAD_TESTS.get(test_id)
+                if stats is not None:
+                    stats["active"] = max(0, int(stats["active"] or 1) - 1)
+            if remaining:
+                self.log_message("upload incomplete: %d/%d bytes", length - remaining, length)
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "上传未完成"})
+                return
+            elapsed = max(time.perf_counter() - started, 0.001)
+            self.log_message("upload received %d bytes in %.3fs (%.1f Mbps)", length, elapsed, length * 8 / elapsed / 1_000_000)
+            self._send_json(HTTPStatus.OK, {"received": length})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "未找到"})
+
+
+class LANThreadingHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 64
+
+    def server_bind(self) -> None:
+        # Give TCP enough room to keep a fast LAN link busy across several streams.
+        self._tune_socket(self.socket)
+        super().server_bind()
+
+    def get_request(self):
+        request, client_address = super().get_request()
+        self._tune_socket(request)
+        return request, client_address
+
+    @staticmethod
+    def _tune_socket(sock: socket.socket) -> None:
+        for option, value in (
+            (socket.SO_RCVBUF, 4 * 1024 * 1024),
+            (socket.SO_SNDBUF, 4 * 1024 * 1024),
+            (socket.TCP_NODELAY, 1),
+        ):
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP if option == socket.TCP_NODELAY else socket.SOL_SOCKET, option, value)
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    if not PASSWORD:
+        print("设置 SPEEDTEST_PASSWORD 后再启动测速服务。", file=sys.stderr)
+        raise SystemExit(2)
+    init_history()
+    print(f"局域网测速已启动: http://{HOST}:{PORT}")
+    print("访问日志会显示连接来源 IP。请勿将此服务端口转发到公网。")
+    try:
+        LANThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    except KeyboardInterrupt:
+        print("\n测速服务已停止。")

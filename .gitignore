@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+history.sqlite3
+data/
+*.log
+__pycache__/
+*.py[cod]
