@@ -1,12 +1,33 @@
-# LAN Meter 内网测速
+# LAN Meter
 
-简洁的局域网测速网页，包含账号登录、来源 IP 显示、下载和上传测速、停止控制及历史记录。测速数据只在浏览器与部署服务之间传输。
+LAN Meter 是一款可自托管的网络测速工具。可部署在家庭或办公室局域网，也可部署到自己的云服务器，测量电脑、手机等终端与测速节点之间的下载、上传速度及链路质量。
+
+**账号密码保护：** 必须登录后才能使用测速功能。部署者自行设置密码，只有获得账号凭据的人才能发起测试，避免测速服务对所有访客开放。
+
+测试结果和历史记录保存在你部署的服务中。部署在云服务器时，可用于观察云服务器与个人终端之间的网络表现。
+
+## 功能
+
+- 下载与上传速度测试，支持 Mbps 和 MB/s 单位
+- 测速前检测平均延迟、抖动和 HTTP 探测失败率
+- 显示测试者来源 IP，并保留最近测速记录
+- 支持停止测速及自动、日间、夜间主题
+- 使用 Docker Compose 自托管，无需第三方测速平台
 
 ## 界面预览
 
+### 电脑端
+
 <p align="center">
-  <img src="docs/screenshots/login.png" alt="LAN Meter 登录页面" width="42%">
-  <img src="docs/screenshots/dashboard.png" alt="LAN Meter 测速面板" width="56%">
+  <img src="docs/screenshots/desktop-dashboard.png" alt="LAN Meter 电脑端测速界面" width="49%">
+  <img src="docs/screenshots/desktop-login.png" alt="LAN Meter 电脑端登录界面" width="49%">
+</p>
+
+### 手机端
+
+<p align="center">
+  <img src="docs/screenshots/mobile-login.jpg" alt="LAN Meter 手机端登录界面" width="32%">
+  <img src="docs/screenshots/mobile-dashboard.jpg" alt="LAN Meter 手机端测速界面" width="32%">
 </p>
 
 ## Docker Compose 部署
