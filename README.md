@@ -2,6 +2,13 @@
 
 简洁的局域网测速网页，包含账号登录、来源 IP 显示、下载和上传测速、停止控制及历史记录。测速数据只在浏览器与部署服务之间传输。
 
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/login.png" alt="LAN Meter 登录页面" width="42%">
+  <img src="docs/screenshots/dashboard.png" alt="LAN Meter 测速面板" width="56%">
+</p>
+
 ## Docker Compose 部署
 
 需要已安装并运行 Docker Desktop（Windows/macOS）或 Docker Engine 与 Compose 插件（Linux）。
