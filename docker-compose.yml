@@ -23,7 +23,7 @@ services:
     environment:
       LAN_METER_HOST: ${LAN_METER_HOST:?Set LAN_METER_HOST in .env to the server IP or LAN DNS name}
     ports:
-      - "${HTTPS_BIND_IP:-0.0.0.0}:${HTTPS_PORT:-8787}:8787"
+      - "${HTTPS_BIND_IP:-0.0.0.0}:${HTTPS_PORT:-8787}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

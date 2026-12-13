@@ -2,7 +2,7 @@
 	auto_https disable_redirects
 }
 
-{$LAN_METER_HOST}:8787 {
+https://{$LAN_METER_HOST} {
 	tls internal
 	reverse_proxy lan-meter:8787
 }

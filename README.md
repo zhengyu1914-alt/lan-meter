@@ -117,7 +117,7 @@ docker compose down
 
 也可以安装 Python 3.10+，双击 `start.bat`。首次启动时会隐藏输入密码；登录账号默认为 `admin`，密码是刚才设置的内容。也可以预先设置 `SPEEDTEST_USER` 和 `SPEEDTEST_PASSWORD` 环境变量。本机 Python 启动方式仍使用 HTTP，适合本机验证；需要 HTTPS 时请使用 Docker Compose 部署。Docker Compose 和本机 Python 服务不能同时占用同一个主机端口。
 
-Docker 部署不再直接向局域网发布 HTTP 8787 端口；测速应用只接受 Caddy 容器的内部转发。容器内代理到应用的流量留在本机 Docker 网络中。
+Docker 部署不再直接向局域网发布 HTTP 8787 端口；Caddy 在容器内的标准 HTTPS 443 端口终止 TLS，并通过 host 8787 对外提供服务。测速应用只接受 Caddy 容器的内部转发。容器内代理到应用的流量留在本机 Docker 网络中。
 部署在反向代理后时，应用从 Caddy 转发头读取客户端 IP，保留界面和测速记录中的来源 IP。
 
 默认 Caddy 内网证书适用于自己管理的局域网客户端。若要从公网访问，请使用自己的域名和受公开信任的 TLS 证书，并限制防火墙访问范围；不要把 8787 端口直接开放到公网。
