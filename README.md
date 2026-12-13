@@ -11,24 +11,27 @@ LAN Meter 是一款可自托管的网络测速工具。可部署在家庭或办�
 - 下载与上传速度测试，支持 Mbps 和 MB/s 单位
 - 测速前检测平均延迟、抖动和 HTTP 探测失败率
 - 显示测试者来源 IP，并保留最近测速记录
-- 支持停止测速及自动、日间、夜间主题
+- 主题切换：支持日间、夜间和自动模式；自动模式按浏览器本地时间在 07:00 至 19:00 使用日间主题，其余时间使用夜间主题
+- 支持停止测速及历史记录
 - 使用 Docker Compose 自托管，无需第三方测速平台
 
 ## 界面预览
 
-### 电脑端
+### 电脑端：日间与夜间模式
 
 <p align="center">
-  <img src="docs/screenshots/desktop-dashboard.png" alt="LAN Meter 电脑端测速界面" width="49%">
-  <img src="docs/screenshots/desktop-login.png" alt="LAN Meter 电脑端登录界面" width="49%">
+  <img src="docs/screenshots/desktop-day.jpg" alt="LAN Meter 电脑端日间模式" width="49%">
+  <img src="docs/screenshots/desktop-night.jpg" alt="LAN Meter 电脑端夜间模式" width="49%">
 </p>
 
-### 手机端
+### 手机端：日间与夜间模式
 
 <p align="center">
-  <img src="docs/screenshots/mobile-login.jpg" alt="LAN Meter 手机端登录界面" width="32%">
-  <img src="docs/screenshots/mobile-dashboard.jpg" alt="LAN Meter 手机端测速界面" width="32%">
+  <img src="docs/screenshots/mobile-day.jpg" alt="LAN Meter 手机端日间模式" width="32%">
+  <img src="docs/screenshots/mobile-night.jpg" alt="LAN Meter 手机端夜间模式" width="32%">
 </p>
+
+以上为真实页面截图；为保护内网信息，截图中的来源 IP 已替换为示例地址 `192.168.1.100`。
 
 ## Docker Compose 部署
 
@@ -83,7 +86,7 @@ docker compose down
 - 上传实时读数和最终值采用服务端收到的字节数；服务端日志会记录每个上传请求的接收速率。
 - 进行中的测试可以停止；未完成的测试不会写入历史记录。
 - 中央读数是当前阶段累计速度；测试完成后会清空，侧栏保留各阶段全程平均速度。
-- 可选择自动、日间或夜间主题。自动模式按浏览器本地时间在 07:00 至 19:00 显示日间主题。
+- 可手动选择日间或夜间主题，也可使用自动模式；自动模式按浏览器本地时间在 07:00 至 19:00 使用日间主题，其余时间使用夜间主题。
 - 登录页不预填账号；账号和密码需由使用者输入。
 - 若来源 IP 显示 `127.0.0.1`，浏览器正在测速电脑本机回环地址。请用另一台设备访问服务器的局域网 IP，否则测到的不是实际 LAN 链路速度。
 - 速度也受 Wi-Fi、网卡、网线和服务器负载影响。
