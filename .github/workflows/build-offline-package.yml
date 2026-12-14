@@ -1,6 +1,9 @@
 name: Build offline deployment package
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:

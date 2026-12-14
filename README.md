@@ -51,7 +51,7 @@ LAN Meter 是一款可自托管的网络测速工具。可部署在家庭或办�
 5. 如果设备无法连接，在服务电脑的防火墙中允许 TCP 8787 的局域网连接。
 6. Docker Compose 使用 Caddy 本地 CA 为内网地址签发证书。首次访问前，把根证书导入每台客户端设备的受信任根证书存储；否则浏览器会显示证书警告。
 
-如果部署服务器无法访问 GitHub 或 Docker Hub，可以在 GitHub Actions 页面手动运行 **Build offline deployment package** 工作流，下载 `lan-meter-offline-linux-amd64` 构建产物。包内含应用与 Caddy 镜像；上传并解压后按 [离线安装说明](INSTALL-OFFLINE.md) 操作。
+如果部署服务器无法访问 GitHub 或 Docker Hub，每次更新 `main` 分支都会自动构建离线安装包；也可以在 GitHub Actions 页面手动运行 **Build offline deployment package** 工作流。下载 `lan-meter-offline-linux-amd64` 构建产物后，上传并解压，再按 [离线安装说明](INSTALL-OFFLINE.md) 操作。包内含应用与 Caddy 镜像。
 
 此 Docker Compose 部署只开放 HTTPS。`http://LAN_METER_HOST:8787` 不会自动跳转到 HTTPS，访问时连接重置属于预期行为；请直接使用 `https://` 地址。
 
