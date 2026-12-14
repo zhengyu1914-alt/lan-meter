@@ -59,6 +59,8 @@ def init_history() -> None:
         for column in ("latency_ms", "jitter_ms", "loss_pct"):
             if column not in existing:
                 db.execute(f"ALTER TABLE tests ADD COLUMN {column} REAL")
+        if "display_unit" not in existing:
+            db.execute("ALTER TABLE tests ADD COLUMN display_unit TEXT NOT NULL DEFAULT 'Mbps'")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -159,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.row_factory = sqlite3.Row
                 rows = db.execute("""SELECT completed_at, source_ip, download_mbps, upload_mbps,
                     download_bytes, upload_bytes, download_seconds, upload_seconds,
-                    latency_ms, jitter_ms, loss_pct
+                    latency_ms, jitter_ms, loss_pct, display_unit
                     FROM tests ORDER BY id DESC LIMIT 30""").fetchall()
             self._send_json(HTTPStatus.OK, {"items": [dict(row) for row in rows]})
             return
@@ -293,6 +295,9 @@ class Handler(BaseHTTPRequestHandler):
                 upload_seconds = float(body["upload_seconds"])
                 download_mbps = float(body["download_mbps"])
                 upload_mbps = float(body["upload_mbps"])
+                display_unit = body.get("display_unit", "Mbps")
+                if display_unit not in {"Mbps", "MB/s"}:
+                    raise ValueError("invalid display unit")
                 latency_ms = None if body.get("latency_ms") is None else float(body["latency_ms"])
                 jitter_ms = None if body.get("jitter_ms") is None else float(body["jitter_ms"])
                 loss_pct = float(body["loss_pct"])
@@ -310,11 +315,11 @@ class Handler(BaseHTTPRequestHandler):
             with sqlite3.connect(HISTORY_DB) as db:
                 db.execute("""INSERT INTO tests (completed_at, source_ip, download_mbps, upload_mbps,
                     download_bytes, upload_bytes, download_seconds, upload_seconds,
-                    latency_ms, jitter_ms, loss_pct)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
+                    latency_ms, jitter_ms, loss_pct, display_unit)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
                     completed_at, self._client_ip(), download_mbps, upload_mbps,
                     download_bytes, upload_bytes, download_seconds, upload_seconds,
-                    latency_ms, jitter_ms, loss_pct,
+                    latency_ms, jitter_ms, loss_pct, display_unit,
                 ))
                 db.execute("DELETE FROM tests WHERE id NOT IN (SELECT id FROM tests ORDER BY id DESC LIMIT 500)")
             self._send_json(HTTPStatus.CREATED, {"ok": True, "completed_at": completed_at})

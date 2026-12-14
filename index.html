@@ -140,9 +140,9 @@
       if ($('themeMode').value === 'auto') applyTheme('auto');
     }, 60 * 1000);
 
-    function formatSpeed(mbps) {
+    function formatSpeed(mbps, displayUnit = unit) {
       if (mbps === null || !Number.isFinite(mbps)) return '—';
-      const value = unit === 'Mbps' ? mbps : mbps / 8;
+      const value = displayUnit === 'Mbps' ? mbps : mbps / 8;
       return value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2);
     }
 
@@ -439,6 +439,7 @@
             download_mbps: downMbps, upload_mbps: upMbps,
             download_bytes: down.bytes, upload_bytes: up.bytes,
             download_seconds: down.seconds, upload_seconds: up.seconds,
+            display_unit: unit,
             latency_ms: latencyMs, jitter_ms: jitterMs, loss_pct: lossPct
           }) });
           $('resultNote').textContent = `完成于 ${saved.completed_at} · 已保存到历史记录`;
@@ -502,7 +503,8 @@
       for (const item of items) {
         const row = document.createElement('div');
         row.className = 'history-item';
-        const values = [item.completed_at.slice(5, 16), item.source_ip, `${formatSpeed(item.download_mbps)} ${unit}`, `${formatSpeed(item.upload_mbps)} ${unit}`];
+        const displayUnit = item.display_unit === 'MB/s' ? 'MB/s' : 'Mbps';
+        const values = [item.completed_at.slice(5, 16), item.source_ip, `${formatSpeed(item.download_mbps, displayUnit)} ${displayUnit}`, `${formatSpeed(item.upload_mbps, displayUnit)} ${displayUnit}`];
         values.forEach((value) => {
           const cell = document.createElement('span');
           cell.textContent = value;
