@@ -71,6 +71,8 @@ HTTPS_PORT=8787
 
 将 `LAN_METER_HOST` 改为测速服务电脑的固定局域网 IP（例如 `192.168.124.105`），或解析到该 IP 的内网 DNS 名称。不要使用会变动的 DHCP 地址。`HTTPS_PORT` 是客户端访问的主机端口，默认保持 8787。
 
+Caddy 使用 `LAN_METER_HOST` 作为默认 SNI，使直接通过 IP 访问、未发送 SNI 的客户端也能选中对应的内网证书。
+
 ### 信任内网 HTTPS 证书
 
 Caddy 首次启动后会在 `caddy_data` 卷中创建本地证书颁发机构。将根证书复制出来：
