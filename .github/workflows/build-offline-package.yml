@@ -1,0 +1,43 @@
+name: Build offline deployment package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build LAN Meter image for linux/amd64
+        run: docker buildx build --platform linux/amd64 --tag lan-meter:offline --load .
+
+      - name: Pull Caddy image for linux/amd64
+        run: docker pull --platform linux/amd64 caddy:2
+
+      - name: Assemble offline package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_dir="dist/lan-meter-offline-linux-amd64"
+          mkdir -p "$package_dir"
+          cp server.py index.html Dockerfile Caddyfile .env.example INSTALL-OFFLINE.md README.md "$package_dir/"
+          cp docker-compose.offline.yml "$package_dir/docker-compose.yml"
+          printf '%s\n' "$GITHUB_SHA" > "$package_dir/VERSION"
+          docker save --output "$package_dir/images.tar" lan-meter:offline caddy:2
+          tar -czf dist/lan-meter-offline-linux-amd64.tar.gz -C dist lan-meter-offline-linux-amd64
+          sha256sum dist/lan-meter-offline-linux-amd64.tar.gz > dist/lan-meter-offline-linux-amd64.tar.gz.sha256
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lan-meter-offline-linux-amd64
+          path: |
+            dist/lan-meter-offline-linux-amd64.tar.gz
+            dist/lan-meter-offline-linux-amd64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
