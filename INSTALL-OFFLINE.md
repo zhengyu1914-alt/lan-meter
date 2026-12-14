@@ -12,6 +12,12 @@ tar -xzf lan-meter-offline-linux-amd64.tar.gz -C ~/lan-meter-offline --strip-com
 cd ~/lan-meter-offline
 ```
 
+如同时下载了 `.sha256` 文件，可在压缩包所在目录校验：
+
+```sh
+sha256sum -c lan-meter-offline-linux-amd64.tar.gz.sha256
+```
+
 ## 配置账号和访问地址
 
 ```sh

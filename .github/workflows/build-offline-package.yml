@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -30,10 +32,13 @@ jobs:
           mkdir -p "$package_dir"
           cp server.py index.html Dockerfile Caddyfile .env.example INSTALL-OFFLINE.md README.md "$package_dir/"
           cp docker-compose.offline.yml "$package_dir/docker-compose.yml"
-          printf '%s\n' "$GITHUB_SHA" > "$package_dir/VERSION"
+          package_version="$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then package_version="$GITHUB_REF_NAME"; fi
+          printf '%s\n' "$package_version" > "$package_dir/VERSION"
           docker save --output "$package_dir/images.tar" lan-meter:offline caddy:2
           tar -czf dist/lan-meter-offline-linux-amd64.tar.gz -C dist lan-meter-offline-linux-amd64
-          sha256sum dist/lan-meter-offline-linux-amd64.tar.gz > dist/lan-meter-offline-linux-amd64.tar.gz.sha256
+          cp INSTALL-OFFLINE.md dist/INSTALL-OFFLINE.md
+          (cd dist && sha256sum lan-meter-offline-linux-amd64.tar.gz > lan-meter-offline-linux-amd64.tar.gz.sha256)
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
@@ -42,5 +47,38 @@ jobs:
           path: |
             dist/lan-meter-offline-linux-amd64.tar.gz
             dist/lan-meter-offline-linux-amd64.tar.gz.sha256
+            dist/INSTALL-OFFLINE.md
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download offline package files
+        uses: actions/download-artifact@v4
+        with:
+          name: lan-meter-offline-linux-amd64
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            printf '%s\n\n' '## 离线部署包'
+            printf '%s\n\n' '适用于 Linux/amd64，包含 LAN Meter 与 Caddy 的 Docker 镜像。服务器无需访问 GitHub 或 Docker Hub 即可安装。'
+            printf '%s\n\n' '下载 `lan-meter-offline-linux-amd64.tar.gz`、对应的 `.sha256` 校验文件和 `INSTALL-OFFLINE.md`，按安装说明操作。'
+            printf '发布版本：%s\n' "$GITHUB_REF_NAME"
+          } > dist/RELEASE_NOTES.md
+          gh release create "$GITHUB_REF_NAME" \
+            dist/lan-meter-offline-linux-amd64.tar.gz \
+            dist/lan-meter-offline-linux-amd64.tar.gz.sha256 \
+            dist/INSTALL-OFFLINE.md \
+            --verify-tag \
+            --title "LAN Meter ${GITHUB_REF_NAME} · 离线部署包" \
+            --notes-file dist/RELEASE_NOTES.md
