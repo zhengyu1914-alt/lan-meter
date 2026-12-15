@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           package_dir="dist/lan-meter-offline-linux-amd64"
           mkdir -p "$package_dir"
-          cp server.py index.html Dockerfile Caddyfile .env.example INSTALL-OFFLINE.md README.md "$package_dir/"
+          cp server.py index.html Dockerfile Caddyfile .env.example INSTALL-OFFLINE.md README.md CHANGELOG.md "$package_dir/"
           cp docker-compose.offline.yml "$package_dir/docker-compose.yml"
           package_version="$GITHUB_SHA"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then package_version="$GITHUB_REF_NAME"; fi

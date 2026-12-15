@@ -32,6 +32,8 @@ SESSIONS: dict[str, float] = {}
 SESSION_TTL = 12 * 60 * 60
 DOWNLOAD_CHUNK = secrets.token_bytes(1024 * 1024)
 MAX_UPLOAD = 512 * 1024 * 1024
+UPLOAD_READ_CHUNK = 1024 * 1024
+UPLOAD_STATS_BATCH = 4 * 1024 * 1024
 DATA_DIR = Path(os.environ.get("SPEEDTEST_DATA_DIR", str(ROOT)))
 HISTORY_DB = DATA_DIR / "history.sqlite3"
 UPLOAD_TESTS: dict[str, dict[str, float | int | None]] = {}
@@ -348,26 +350,58 @@ class Handler(BaseHTTPRequestHandler):
                 stats["active"] = int(stats["active"] or 0) + 1
             remaining = length
             started = time.perf_counter()
+            buffer = bytearray(UPLOAD_READ_CHUNK)
+            buffer_view = memoryview(buffer)
+            pending_bytes = 0
+            pending_first: float | None = None
+            pending_last: float | None = None
+
+            def flush_progress() -> None:
+                nonlocal pending_bytes, pending_first, pending_last
+                if not pending_bytes:
+                    return
+                with UPLOAD_TESTS_LOCK:
+                    current = UPLOAD_TESTS.get(test_id)
+                    if current is not None:
+                        current["bytes"] = int(current["bytes"] or 0) + pending_bytes
+                        if pending_first is not None:
+                            current_first = current["first"]
+                            current["first"] = (
+                                pending_first if current_first is None
+                                else min(float(current_first), pending_first)
+                            )
+                        if pending_last is not None:
+                            current_last = current["last"]
+                            current["last"] = (
+                                pending_last if current_last is None
+                                else max(float(current_last), pending_last)
+                            )
+                pending_bytes = 0
+                pending_first = None
+                pending_last = None
+
             try:
                 while remaining:
-                    chunk = self.rfile.read(min(remaining, 256 * 1024))
-                    if not chunk:
+                    chunk_size = min(remaining, len(buffer_view))
+                    bytes_read = self.rfile.readinto(buffer_view[:chunk_size])
+                    if not bytes_read:
                         break
-                    remaining -= len(chunk)
+                    remaining -= bytes_read
                     received_at = time.perf_counter()
-                    with UPLOAD_TESTS_LOCK:
-                        stats = UPLOAD_TESTS.get(test_id)
-                        if stats is not None:
-                            stats["bytes"] = int(stats["bytes"] or 0) + len(chunk)
-                            stats["first"] = stats["first"] or received_at
-                            stats["last"] = received_at
+                    pending_bytes += bytes_read
+                    pending_first = pending_first or received_at
+                    pending_last = received_at
+                    if pending_bytes >= UPLOAD_STATS_BATCH or remaining == 0:
+                        flush_progress()
             except (ConnectionResetError, OSError):
+                flush_progress()
                 with UPLOAD_TESTS_LOCK:
                     stats = UPLOAD_TESTS.get(test_id)
                     if stats is not None:
                         stats["active"] = max(0, int(stats["active"] or 1) - 1)
                 self.log_message("upload interrupted after %d/%d bytes", length - remaining, length)
                 return
+            flush_progress()
             with UPLOAD_TESTS_LOCK:
                 stats = UPLOAD_TESTS.get(test_id)
                 if stats is not None:
@@ -387,11 +421,6 @@ class Handler(BaseHTTPRequestHandler):
 class LANThreadingHTTPServer(ThreadingHTTPServer):
     request_queue_size = 64
 
-    def server_bind(self) -> None:
-        # Give TCP enough room to keep a fast LAN link busy across several streams.
-        self._tune_socket(self.socket)
-        super().server_bind()
-
     def get_request(self):
         request, client_address = super().get_request()
         self._tune_socket(request)
@@ -399,15 +428,12 @@ class LANThreadingHTTPServer(ThreadingHTTPServer):
 
     @staticmethod
     def _tune_socket(sock: socket.socket) -> None:
-        for option, value in (
-            (socket.SO_RCVBUF, 4 * 1024 * 1024),
-            (socket.SO_SNDBUF, 4 * 1024 * 1024),
-            (socket.TCP_NODELAY, 1),
-        ):
-            try:
-                sock.setsockopt(socket.IPPROTO_TCP if option == socket.TCP_NODELAY else socket.SOL_SOCKET, option, value)
-            except OSError:
-                pass
+        # Keep the OS TCP window autotuning enabled. Fixed SO_RCVBUF/SO_SNDBUF
+        # values can cap throughput on high-bandwidth or higher-latency links.
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
