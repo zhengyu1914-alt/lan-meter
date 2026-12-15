@@ -301,6 +301,7 @@
           payload[i] = seed >>> 24;
         }
       }
+      const uploadBody = new Blob([payload.buffer], { type: 'application/octet-stream' });
       const testId = makeRequestId();
       await api('/api/upload/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: testId }) });
       const start = performance.now();
@@ -333,7 +334,7 @@
           activeControllers.add(controller);
           const timeout = setTimeout(() => controller.abort(), Math.max(1, deadline - performance.now()));
           try {
-            await uploadChunk(payload, controller, testId);
+            await uploadChunk(uploadBody, controller, testId);
           } catch (error) {
             if (!controller.signal.aborted) throw error;
           } finally {
@@ -344,7 +345,7 @@
       };
       const timer = setTimeout(() => activeControllers.forEach((controller) => controller.abort()), durationMs);
       try {
-        await Promise.all(Array.from({ length: 4 }, worker));
+        await Promise.all(Array.from({ length: 8 }, worker));
       } catch (error) {
         activeControllers.forEach((controller) => controller.abort());
         throw error;
