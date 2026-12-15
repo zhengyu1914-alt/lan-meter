@@ -38,6 +38,7 @@ jobs:
           docker save --output "$package_dir/images.tar" lan-meter:offline caddy:2
           tar -czf dist/lan-meter-offline-linux-amd64.tar.gz -C dist lan-meter-offline-linux-amd64
           cp INSTALL-OFFLINE.md dist/INSTALL-OFFLINE.md
+          cp CHANGELOG.md dist/CHANGELOG.md
           (cd dist && sha256sum lan-meter-offline-linux-amd64.tar.gz > lan-meter-offline-linux-amd64.tar.gz.sha256)
 
       - name: Upload package artifact
@@ -48,6 +49,7 @@ jobs:
             dist/lan-meter-offline-linux-amd64.tar.gz
             dist/lan-meter-offline-linux-amd64.tar.gz.sha256
             dist/INSTALL-OFFLINE.md
+            dist/CHANGELOG.md
           if-no-files-found: error
           retention-days: 30
 
@@ -70,6 +72,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           {
+            printf '%s\n\n' '## 本次修复'
+            awk 'BEGIN { section = 0 } /^## / { if (section) exit; section = 1; next } section { print }' dist/CHANGELOG.md
+            printf '\n'
             printf '%s\n\n' '## 离线部署包'
             printf '%s\n\n' '适用于 Linux/amd64，包含 LAN Meter 与 Caddy 的 Docker 镜像。服务器无需访问 GitHub 或 Docker Hub 即可安装。'
             printf '%s\n\n' '下载 `lan-meter-offline-linux-amd64.tar.gz`、对应的 `.sha256` 校验文件和 `INSTALL-OFFLINE.md`，按安装说明操作。'
@@ -79,6 +84,7 @@ jobs:
             dist/lan-meter-offline-linux-amd64.tar.gz \
             dist/lan-meter-offline-linux-amd64.tar.gz.sha256 \
             dist/INSTALL-OFFLINE.md \
+            dist/CHANGELOG.md \
             --verify-tag \
             --title "LAN Meter ${GITHUB_REF_NAME} · 离线部署包" \
             --notes-file dist/RELEASE_NOTES.md
