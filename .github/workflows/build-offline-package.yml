@@ -72,7 +72,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           {
-            printf '%s\n\n' '## 本次修复'
+            printf '%s\n\n' '## 本次更新'
             awk 'BEGIN { section = 0 } /^## / { if (section) exit; section = 1; next } section { print }' dist/CHANGELOG.md
             printf '\n'
             printf '%s\n\n' '## 离线部署包'
