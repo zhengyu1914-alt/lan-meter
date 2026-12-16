@@ -26,6 +26,9 @@
     html[data-theme="day"] .login-screen{background:#eaf1eddf}html[data-theme="day"] .login-box{background:linear-gradient(145deg,#fff,#f5f8f6);border-color:#d8e2dc;box-shadow:0 30px 100px #24382c20}html[data-theme="day"] .login-box>p{color:#687871}html[data-theme="day"] .field{color:#53645d}html[data-theme="day"] .login-box input{background:#fff;border-color:#d4dfd8;color:#1c2a23}html[data-theme="day"] .stop{background:#e7eee9;color:#33453b;border-color:#ccd9d0}
     .quality-card{padding:20px 22px}.quality-card h2{font-size:13px;font-weight:650;margin:0 0 15px}.quality-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.quality-item{min-width:0;padding:11px 10px;border:1px solid #ffffff12;border-radius:11px;background:#0b111220}.quality-name{font-size:10px;color:var(--muted);margin-bottom:7px}.quality-value{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em;white-space:nowrap}.quality-unit{font-size:10px;font-weight:450;color:var(--muted);margin-left:3px}.quality-note{font-size:10px;line-height:1.5;color:#778782;margin:12px 0 0}.history-meta{grid-column:1/-1;text-align:left!important;color:#71817e;font-size:9px;padding:0 0 7px}
     html[data-theme="day"] .quality-item{background:#f3f7f4;border-color:#17211d10}html[data-theme="day"] .quality-note,html[data-theme="day"] .history-meta{color:#74837c}
+    .traffic-summary{margin-top:12px;padding:13px 14px;border:1px solid #b8f36b26;border-radius:12px;background:#b8f36b09}.traffic-summary[hidden]{display:none}.traffic-summary-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.traffic-summary-label{font-size:12px;color:var(--text)}.traffic-summary-value{font-size:24px;font-weight:650;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}.traffic-summary-note{margin:7px 0 0;font-size:10px;line-height:1.6;color:var(--muted)}
+    .history-item{grid-template-columns:minmax(90px,1.35fr) repeat(3,minmax(58px,1fr));gap:6px;min-width:282px}.history-client{display:block;text-align:left!important;color:var(--muted);font-size:9px;margin-top:4px;overflow-wrap:anywhere}.history-total{color:var(--mint);font-weight:650}.history-meta{min-width:282px}.history-item.header{position:sticky;top:0;background:var(--panel);z-index:1;padding-bottom:8px}
+    html[data-theme="day"] .traffic-summary{background:#edf6e9;border-color:#d9eacb}html[data-theme="day"] .traffic-summary-value,html[data-theme="day"] .history-total{color:#397d2d}
     @media(max-width:760px){.wrap{width:min(100% - 28px,560px)}.top{padding:18px 0}.layout{grid-template-columns:1fr}.side{grid-template-rows:auto auto auto auto}.intro{align-items:flex-start;flex-direction:column}.client{width:100%}.main-card{padding:20px 17px}.card-head{align-items:flex-start;gap:14px;flex-wrap:wrap}.meter{padding-top:29px}.foot{gap:14px;flex-direction:column}.top-right .status{display:none}}
   </style>
 </head>
@@ -76,6 +79,10 @@
             <h2>本次结果</h2>
             <div class="result"><div class="result-label"><span class="result-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5m-6 6 6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>下载速度</div><div class="result-value"><span class="result-number" id="downValue">—</span><span class="result-unit" id="downUnit">Mbps</span><div class="result-time" id="downTime">尚未测试</div></div></div>
             <div class="result"><div class="result-label"><span class="result-icon up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14m6-6-6 6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>上传速度</div><div class="result-value"><span class="result-number" id="upValue">—</span><span class="result-unit" id="upUnit">Mbps</span><div class="result-time" id="upTime">尚未测试</div></div></div>
+            <div class="traffic-summary" id="trafficSummary" hidden>
+              <div class="traffic-summary-top"><span class="traffic-summary-label">本次测速总流量</span><span class="traffic-summary-value" id="totalTraffic">—</span></div>
+              <p class="traffic-summary-note">下载 + 上传；仅统计测速数据，不含协议额外开销。</p>
+            </div>
             <p class="empty" id="resultNote">每次测速会分别测量下载与上传。</p>
           </div>
           <div class="card history"><h2>最近测速记录</h2><div class="history-list" id="historyList"><div class="history-empty">暂无记录</div></div></div>
@@ -99,6 +106,8 @@
     let unit = 'Mbps';
     let downMbps = null;
     let upMbps = null;
+    let downBytes = null;
+    let upBytes = null;
     let testing = false;
     let stopRequested = false;
     const activeControllers = new Set();
@@ -144,6 +153,34 @@
       if (mbps === null || !Number.isFinite(mbps)) return '—';
       const value = displayUnit === 'Mbps' ? mbps : mbps / 8;
       return value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2);
+    }
+
+    function formatTraffic(bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes < 0) return '—';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+      let value = bytes;
+      let index = 0;
+      while (value >= 1000 && index < units.length - 1) {
+        value /= 1000;
+        index++;
+      }
+      // Promote after rounding so a near-boundary value does not read 1000 MB.
+      if (index > 0 && Number(value.toFixed(2)) >= 1000 && index < units.length - 1) {
+        value /= 1000;
+        index++;
+      }
+      return `${index === 0 ? value : value.toFixed(2)} ${units[index]}`;
+    }
+
+    function totalTrafficBytes(downloadBytes, uploadBytes) {
+      if (![downloadBytes, uploadBytes].every((value) => Number.isSafeInteger(value) && value >= 0)) return null;
+      return downloadBytes + uploadBytes;
+    }
+
+    function refreshTraffic() {
+      const total = totalTrafficBytes(downBytes, upBytes);
+      $('trafficSummary').hidden = total === null;
+      $('totalTraffic').textContent = formatTraffic(total);
     }
 
     function refreshValues() {
@@ -368,12 +405,15 @@
       const speed = toMbps(result);
       if (kind === 'down') {
         downMbps = speed;
-        $('downTime').textContent = `${result.seconds.toFixed(1)} 秒 · ${result.bytes.toLocaleString()} 字节`;
+        downBytes = result.bytes;
+        $('downTime').textContent = `${result.seconds.toFixed(1)} 秒 · 下载流量 ${formatTraffic(result.bytes)}`;
       } else {
         upMbps = speed;
-        $('upTime').textContent = `${result.seconds.toFixed(1)} 秒 · ${result.bytes.toLocaleString()} 字节`;
+        upBytes = result.bytes;
+        $('upTime').textContent = `${result.seconds.toFixed(1)} 秒 · 上传流量 ${formatTraffic(result.bytes)}`;
       }
       refreshValues();
+      refreshTraffic();
       return speed;
     }
 
@@ -382,6 +422,9 @@
       testing = true;
       stopRequested = false;
       downMbps = upMbps = null;
+      downBytes = upBytes = null;
+      $('downTime').textContent = $('upTime').textContent = '尚未测试';
+      refreshTraffic();
       latencyMs = jitterMs = lossPct = null;
       renderQuality();
       refreshValues();
@@ -495,7 +538,7 @@
       }
       const header = document.createElement('div');
       header.className = 'history-item header';
-      ['时间', '来源 IP', '下载', '上传'].forEach((label) => {
+      ['时间 / 来源 IP', '下载', '上传', '总流量'].forEach((label) => {
         const cell = document.createElement('span');
         cell.textContent = label;
         header.append(cell);
@@ -505,13 +548,21 @@
         const row = document.createElement('div');
         row.className = 'history-item';
         const displayUnit = item.display_unit === 'MB/s' ? 'MB/s' : 'Mbps';
-        const values = [item.completed_at.slice(5, 16), item.source_ip, `${formatSpeed(item.download_mbps, displayUnit)} ${displayUnit}`, `${formatSpeed(item.upload_mbps, displayUnit)} ${displayUnit}`];
-        values.forEach((value) => {
+        const total = totalTrafficBytes(item.download_bytes, item.upload_bytes);
+        const values = [item.completed_at.slice(5, 16), `${formatSpeed(item.download_mbps, displayUnit)} ${displayUnit}`, `${formatSpeed(item.upload_mbps, displayUnit)} ${displayUnit}`, formatTraffic(total)];
+        values.forEach((value, index) => {
           const cell = document.createElement('span');
           cell.textContent = value;
+          if (index === 0) {
+            const client = document.createElement('span');
+            client.className = 'history-client';
+            client.textContent = item.source_ip;
+            cell.append(client);
+          }
+          if (index === 3) cell.className = 'history-total';
           row.append(cell);
         });
-        row.title = `下载 ${item.download_bytes.toLocaleString()} 字节，上传 ${item.upload_bytes.toLocaleString()} 字节`;
+        row.title = `下载流量 ${formatTraffic(item.download_bytes)}，上传流量 ${formatTraffic(item.upload_bytes)}，合计 ${formatTraffic(total)}`;
         list.append(row);
         const quality = document.createElement('div');
         quality.className = 'history-meta';
