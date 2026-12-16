@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SPEEDTEST_DATA_DIR=/data
 
 WORKDIR /app
-COPY server.py index.html ./
+COPY server.py index.html favicon.svg favicon.ico apple-touch-icon.png ./
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data \

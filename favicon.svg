@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="LAN Meter 测速表盘">
+  <rect width="256" height="256" rx="56" fill="#142d27"/>
+  <path d="M63 185 A79 79 0 1 1 190 185" fill="none" stroke="#416145" stroke-width="17" stroke-linecap="round"/>
+  <path d="M63 185 A79 79 0 0 1 167 71" fill="none" stroke="#b8f36b" stroke-width="17" stroke-linecap="round"/>
+  <path d="M128 140 177 94" fill="none" stroke="#b8f36b" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="128" cy="140" r="15" fill="#b8f36b"/>
+  <path d="M103 203h50" stroke="#8dad96" stroke-width="11" stroke-linecap="round"/>
+</svg>

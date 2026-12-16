@@ -129,6 +129,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        icons = {
+            "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+            "/favicon.ico": ("favicon.ico", "image/x-icon"),
+            "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+        }
+        if parsed.path in icons:
+            name, content_type = icons[parsed.path]
+            body = (ROOT / name).read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/":
             body = (ROOT / "index.html").read_bytes()
             self.send_response(HTTPStatus.OK)
