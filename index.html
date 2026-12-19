@@ -353,7 +353,7 @@
         while (polling) {
           try {
             latestStats = await api(`/api/upload/stats?id=${encodeURIComponent(testId)}`);
-            onProgress(latestStats.received_bytes, latestStats.elapsed_seconds * 1000);
+            onProgress(latestStats.received_bytes, Math.min(durationMs, performance.now() - start));
           } catch (error) {
             pollError = error;
             break;
@@ -365,7 +365,7 @@
         const now = performance.now();
         if (now - lastUiUpdate >= 100) {
           lastUiUpdate = now;
-          onProgress(latestStats.received_bytes, now - start);
+          onProgress(latestStats.received_bytes, Math.min(durationMs, now - start));
         }
       };
       const worker = async () => {
@@ -383,7 +383,11 @@
           }
         }
       };
-      const timer = setTimeout(() => activeControllers.forEach((controller) => controller.abort()), durationMs);
+      let measurementEnd = start + durationMs;
+      const timer = setTimeout(() => {
+        measurementEnd = performance.now();
+        activeControllers.forEach((controller) => controller.abort());
+      }, durationMs);
       try {
         await Promise.all(Array.from({ length: 8 }, worker));
       } catch (error) {
@@ -394,13 +398,17 @@
       }
       polling = false;
       await poller;
-      for (let attempt = 0; latestStats.active > 0 && attempt < 20; attempt++) {
+      for (let attempt = 0; latestStats.active > 0 && attempt < 60; attempt++) {
         latestStats = await api(`/api/upload/stats?id=${encodeURIComponent(testId)}`);
         if (latestStats.active > 0) await new Promise((resolve) => setTimeout(resolve, 50));
       }
       if (pollError) throw pollError;
+      if (latestStats.active > 0) throw new Error('上传连接未能及时结束，本次结果未保存，请重试。');
+      // Pull the final server byte count after every worker has closed. Use the
+      // full timed measurement interval, not the brief first-to-last packet span.
+      latestStats = await api(`/api/upload/stats?id=${encodeURIComponent(testId)}`);
       report();
-      return { bytes: latestStats.received_bytes, seconds: Math.max(.001, latestStats.elapsed_seconds), stopped: stopRequested };
+      return { bytes: latestStats.received_bytes, seconds: Math.max(.001, (measurementEnd - start) / 1000), stopped: stopRequested };
     }
 
     function toMbps(result) { return result.bytes * 8 / result.seconds / 1e6; }

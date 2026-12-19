@@ -194,9 +194,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "找不到本次上传测试"})
                     return
                 now = time.perf_counter()
-                first = stats["first"]
-                last = stats["last"]
-                elapsed = max(0.001, ((last or now) - (first or now)))
+                # Elapsed time covers the whole upload test, including slow
+                # starts and pauses. A packet burst span can be milliseconds
+                # even when several seconds of data were accumulated.
+                elapsed = max(0.001, now - float(stats["created"]))
                 payload = {
                     "received_bytes": int(stats["bytes"] or 0),
                     "active": int(stats["active"] or 0),
@@ -295,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
                 expired = [key for key, value in UPLOAD_TESTS.items() if now - float(value["created"]) > 300]
                 for key in expired:
                     UPLOAD_TESTS.pop(key, None)
-                UPLOAD_TESTS[test_id] = {"created": now, "bytes": 0, "active": 0, "first": None, "last": None}
+                UPLOAD_TESTS[test_id] = {"created": now, "bytes": 0, "active": 0}
             self._send_json(HTTPStatus.CREATED, {"ok": True})
             return
 
@@ -311,22 +312,29 @@ class Handler(BaseHTTPRequestHandler):
                 upload_bytes = int(body["upload_bytes"])
                 download_seconds = float(body["download_seconds"])
                 upload_seconds = float(body["upload_seconds"])
-                download_mbps = float(body["download_mbps"])
-                upload_mbps = float(body["upload_mbps"])
+                # Keep accepting the current client payload, but derive the
+                # persisted rates from byte counts and the measured intervals.
+                float(body["download_mbps"])
+                float(body["upload_mbps"])
                 display_unit = body.get("display_unit", "Mbps")
                 if display_unit not in {"Mbps", "MB/s"}:
                     raise ValueError("invalid display unit")
                 latency_ms = None if body.get("latency_ms") is None else float(body["latency_ms"])
                 jitter_ms = None if body.get("jitter_ms") is None else float(body["jitter_ms"])
                 loss_pct = float(body["loss_pct"])
-                numeric_values = [download_seconds, upload_seconds, download_mbps, upload_mbps, loss_pct]
+                numeric_values = [download_seconds, upload_seconds, loss_pct]
                 numeric_values.extend(value for value in (latency_ms, jitter_ms) if value is not None)
-                if (min(download_bytes, upload_bytes) < 0 or min(download_seconds, upload_seconds) <= 0
+                if (min(download_bytes, upload_bytes) < 0 or max(download_bytes, upload_bytes) > 2**63 - 1
+                        or min(download_seconds, upload_seconds) <= 0
                         or any(not math.isfinite(value) for value in numeric_values)
                         or any(value is not None and value < 0 for value in (latency_ms, jitter_ms))
                         or not 0 <= loss_pct <= 100):
                     raise ValueError("invalid measurement")
-            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                download_mbps = download_bytes * 8 / download_seconds / 1_000_000
+                upload_mbps = upload_bytes * 8 / upload_seconds / 1_000_000
+                if not math.isfinite(download_mbps) or not math.isfinite(upload_mbps):
+                    raise ValueError("invalid measurement")
+            except (KeyError, TypeError, ValueError, OverflowError, json.JSONDecodeError):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "记录数据无效"})
                 return
             completed_at = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -369,32 +377,16 @@ class Handler(BaseHTTPRequestHandler):
             buffer = bytearray(UPLOAD_READ_CHUNK)
             buffer_view = memoryview(buffer)
             pending_bytes = 0
-            pending_first: float | None = None
-            pending_last: float | None = None
 
             def flush_progress() -> None:
-                nonlocal pending_bytes, pending_first, pending_last
+                nonlocal pending_bytes
                 if not pending_bytes:
                     return
                 with UPLOAD_TESTS_LOCK:
                     current = UPLOAD_TESTS.get(test_id)
                     if current is not None:
                         current["bytes"] = int(current["bytes"] or 0) + pending_bytes
-                        if pending_first is not None:
-                            current_first = current["first"]
-                            current["first"] = (
-                                pending_first if current_first is None
-                                else min(float(current_first), pending_first)
-                            )
-                        if pending_last is not None:
-                            current_last = current["last"]
-                            current["last"] = (
-                                pending_last if current_last is None
-                                else max(float(current_last), pending_last)
-                            )
                 pending_bytes = 0
-                pending_first = None
-                pending_last = None
 
             try:
                 while remaining:
@@ -403,10 +395,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not bytes_read:
                         break
                     remaining -= bytes_read
-                    received_at = time.perf_counter()
                     pending_bytes += bytes_read
-                    pending_first = pending_first or received_at
-                    pending_last = received_at
                     if pending_bytes >= UPLOAD_STATS_BATCH or remaining == 0:
                         flush_progress()
             except (ConnectionResetError, OSError):
